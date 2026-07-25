@@ -23976,6 +23976,11 @@ void LivingLifePage::step() {
     double currentTime = game_getCurrentTime();
 
 
+    // YummyLife: age out stale queued clicks every step, not only while a
+    // replay is eligible -- otherwise entries never age while an action is
+    // pending, and the pips can show already-stale entries.
+    YummyLife::ActionQueue::expire( currentTime, YummyLife::ActionQueue::maxAge );
+
     // YummyLife: replay one queued click once the previous action has been
     // acknowledged. Replay goes through pointerDown so the action, target,
     // container slot and adjacency flags are all re-derived against the
@@ -23985,9 +23990,6 @@ void LivingLifePage::step() {
         nextActionMessageToSend == NULL &&
         ! mReplayingQueuedClick &&
         ourLiveObject != NULL ) {
-
-        YummyLife::ActionQueue::expire( game_getCurrentTime(),
-                                        YummyLife::ActionQueue::maxAge );
 
         float qX, qY;
         char qMod, qIsMove;
@@ -24005,6 +24007,15 @@ void LivingLifePage::step() {
                     continue;
                     }
 
+                if( hetuwPlayerAtCell( qTX, qTY ) ) {
+                    // mirrors the capture-side check: mMap holds objects,
+                    // not people, so a player who walked onto this cell
+                    // during the ack window would otherwise replay as a
+                    // click on them with no validity check at all
+                    YummyLife::ActionQueue::popFront();
+                    continue;
+                    }
+
                 int mapX = qTX - mMapOffsetX + mMapD / 2;
                 int mapY = qTY - mMapOffsetY + mMapD / 2;
 
@@ -24014,10 +24025,19 @@ void LivingLifePage::step() {
                     targetID = mMap[ mapY * mMapD + mapX ];
                     }
 
-                if( targetID <= 0 ||
-                    getTrans( ourLiveObject->holdingID, targetID ) == NULL ) {
-                    // without this, a vanished target would replay as a click
-                    // on bare ground, i.e. a walk onto that tile
+                if( targetID <= 0 ) {
+                    // The only job of this check is to stop a vanished
+                    // target from silently replaying as a WALK onto that
+                    // tile. It is deliberately NOT a check that some
+                    // specific transition exists for the held item: many
+                    // valid actions that pointerDown/step() will send are
+                    // defined by the ABSENCE of a transition (container
+                    // REMV access, bare-hand pickup, +useOnContained slot
+                    // use, mod-click DROP into a container) or apply to a
+                    // contained item rather than the container itself.
+                    // Duplicating pointerDown's action-selection rules
+                    // here would drift out of sync with them -- leave
+                    // that selection to pointerDown itself.
                     YummyLife::ActionQueue::popFront();
                     continue;
                     }
@@ -24026,6 +24046,26 @@ void LivingLifePage::step() {
             float savedX = lastMouseX;
             float savedY = lastMouseY;
 
+            // YummyLife: neutralize hold-to-walk state before replaying.
+            // Capture happens after mouseDown = true with no reset, so a
+            // player still physically holding the button during the ack
+            // window would otherwise reach replay with mouseDown == true
+            // and a stale, large mouseDownFrames -- which would push the
+            // replayed click into continuous-movement mode (turning a
+            // queued action into a walk) and would also have pointerUp
+            // clear mouseDown out from under the player's still-held
+            // button, killing hold-to-walk until they release and
+            // re-press.
+            char savedMouseDown = mouseDown;
+            int savedMouseDownFrames = mouseDownFrames;
+            mouseDown = false;
+            mouseDownFrames = 0;
+
+            // Nothing between these two lines may early-return or
+            // `continue` -- if mReplayingQueuedClick is ever left
+            // stranded true, capture silently and permanently stops
+            // working (this feature has already died once from exactly
+            // this class of silent failure).
             mReplayingQueuedClick = true;
             mReplayModClick = qMod;
 
@@ -24036,6 +24076,9 @@ void LivingLifePage::step() {
 
             lastMouseX = savedX;
             lastMouseY = savedY;
+
+            mouseDown = savedMouseDown;
+            mouseDownFrames = savedMouseDownFrames;
 
             YummyLife::ActionQueue::popFront();
             break;
@@ -25781,7 +25824,7 @@ void LivingLifePage::pointerDown( float inX, float inY ) {
 		HetuwMod::livingLifePageMouseDown( inX, inY ))
 		return;
 
-	if (Phex::onMouseDown(inX, inY)) return;
+	if (!mReplayingQueuedClick && Phex::onMouseDown(inX, inY)) return;
 	HetuwMod::onMouseEvent(inX, inY);
     lastMouseX = inX;
     lastMouseY = inY;
@@ -27507,7 +27550,7 @@ void LivingLifePage::pointerDrag( float inX, float inY ) {
 
 
 void LivingLifePage::pointerUp( float inX, float inY ) {
-	if (Phex::onMouseUp(inX, inY)) return;
+	if (!mReplayingQueuedClick && Phex::onMouseUp(inX, inY)) return;
 	HetuwMod::onMouseEvent(inX, inY);
     lastMouseX = inX;
     lastMouseY = inY;
@@ -27533,14 +27576,19 @@ void LivingLifePage::pointerUp( float inX, float inY ) {
         return;
         }
 
-    if( mouseDown && 
-        getOurLiveObject()->inMotion 
+    if( mouseDown &&
+        getOurLiveObject()->inMotion
         &&
-        mouseDownFrames >  
-        minMouseDownFrames / frameRateFactor ) {
-        
+        mouseDownFrames >
+        minMouseDownFrames / frameRateFactor &&
+        ! mReplayingQueuedClick ) {
+
         // treat the up as one final click (at closest next path position
-        // to where they currently are)
+        // to where they currently are). Guarded against replay explicitly:
+        // I4's mouseDown/mouseDownFrames neutralization already prevents
+        // this in practice, but a queued right-click replaying while
+        // mReplayModClick is still set could otherwise trigger a nested
+        // ground click here that sends a spurious DROP.
         
         LiveObject *o = getOurLiveObject();
 
