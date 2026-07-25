@@ -497,7 +497,23 @@ container slot and adjacency flags are re-derived against a current map."
 	yumConfig::registerSetting("action_queue_max_age", YummyLife::ActionQueue::maxAge, {postComment: " // seconds before a queued action goes stale; 0 or less disables the queue"});
 ```
 
-- [ ] **Step 2: Centre the pips on the player, not the view**
+- [ ] **Step 2: Make the pips legible — size them in world units and clear the player sprite**
+
+`drawRect` works in **world units, where a tile is `CELL_D = 128`** (`groundSprites.h:6`). The current dimensions were written as if they were pixels — `pipW = 10 * guiScale * ts` is about **7 units, ~5% of a tile** — so the pips render as a few faint semi-transparent pixels, 90 units below screen centre where the player's own sprite sits. Every other overlay in this file positions with offsets of 40–300 units; these are single digits.
+
+Diagnostic evidence: across two instrumented sessions the queue reached depth 2–5 on hundreds of frames, so the 2-pip threshold was being met constantly and the pips were drawing the whole time — just too small to see.
+
+Raise the dimensions roughly fivefold, so a pip is about a fifth of a tile:
+
+```cpp
+    double pipW = 34 * guiScale * ts;
+    double pipH = 18 * guiScale * ts;
+    double gap  = 14 * guiScale * ts;
+```
+
+and move the row clear of the sprite, about a tile below the player's feet: change the `pos.y` offset from `90 * guiScale` to `130 * guiScale`.
+
+- [ ] **Step 2b: Centre the pips on the player, not the view**
 
 `draw()` uses `lastScreenViewCenter`, which detaches from the player under fix-camera. Derive the player's position the way `hetuwmod.cpp:3156` does (`player->currentPos.x * CELL_D`), falling back to the view centre rather than skipping the draw:
 
