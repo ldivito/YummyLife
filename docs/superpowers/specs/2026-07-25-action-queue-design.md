@@ -185,22 +185,42 @@ reached, but the guard makes that independent of timing.
 
 ### Predicate
 
-Evaluated immediately before replay, against the map as it is at that moment:
+Evaluated immediately before replay, against the map as it is at that moment.
+An action entry is discarded if any of:
 
-1. The currently-held object ID still equals the entry's `actorID`.
-2. `getTrans(heldID, currentTargetID)` is non-null (`transitionBank.h:108`).
+1. The currently-held object ID no longer equals the entry's `actorID` — the
+   player swapped tools, so the click means something different now.
+2. The target cell is empty (`targetID <= 0`).
+3. A player now occupies the target cell (`hetuwPlayerAtCell`) — `mMap` holds
+   objects, not people, so without this an entry could resolve onto a person.
 
-Both are required. Without the predicate a queued chop whose target has since
-vanished would replay as a click on empty ground — which is a *walk to that tile*,
-not a discard.
+Move entries skip the predicate entirely; their target cell is empty by
+definition.
 
-The predicate must not be identity matching, and must not additionally require
-the transition to still produce the originally-expected result. Multi-stage work
-changes the target every hit (tree → trunk → stump), so any test anchored to a
-specific object identity discards every repeat. Revision 1 documented this and it
-remains correct; the change in revision 2 is only that the check now runs
-**after** the acknowledgment, against a current map, which is what it always
-claimed to do.
+**The predicate does not test whether a transition exists**, and an earlier draft
+of this document was wrong to require it. `getTrans(heldID, targetID)` non-null
+looks like the natural "is this action still valid" test, but `pointerDown`
+reaches `send = true` down several paths *defined by the absence* of a
+transition: container access at `LivingLifePage.cpp:27130` has
+`getTrans( 0, destID ) == NULL` as an entry condition, plain pickup is handled
+server-side, and `+useOnContained` slot use targets the contained item while the
+predicate would test the container. Requiring a transition therefore silently
+discarded picking things up and taking from containers — two of the most
+repeat-clicked actions in the game.
+
+The predicate's actual job is narrower: **stop a queued action from silently
+replaying as a walk** when its target has vanished. Condition 2 is exactly that,
+and it does not duplicate `pointerDown`'s action-selection rules, which would
+drift out of sync with them.
+
+Accepted cost: if a *different* object appears on the target cell within the
+staleness window, the queued click acts on it. Bounded by the fact that the
+player deliberately clicked that cell seconds earlier.
+
+The predicate must also never be identity matching against the originally-clicked
+object, nor require the transition to still produce an originally-expected
+result. Multi-stage work changes the target every hit (tree → trunk → stump), so
+any test anchored to a specific object identity discards every repeat.
 
 ## Cancellation
 
