@@ -151,12 +151,15 @@ class YummyLife {
                 float color[3];     // EVENT only
             };
             static std::vector<Entry> entries;
+            static bool lastAddAppended;
 
             public:
                 static bool bShow;
                 static void add(const char* speakerName, const char* text, bool isSelf);
                 // age-stamped ping event line
                 static void addEvent(const char* text, float r, float g, float b);
+                // promote the entry add() just appended to a mention
+                static void markLastAsMention();
                 static void draw();     // call from livingLifeDraw when bShow
                 static void newLife();
         };

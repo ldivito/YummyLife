@@ -199,8 +199,10 @@ void YummyLife::takingScreenshot() {
 
 std::vector<YummyLife::ChatLog::Entry> YummyLife::ChatLog::entries;
 bool YummyLife::ChatLog::bShow = false;
+bool YummyLife::ChatLog::lastAddAppended = false;
 
 void YummyLife::ChatLog::add(const char* speakerName, const char* text, bool isSelf) {
+    lastAddAppended = false;
     if (text == NULL || text[0] == '\0') return;
 
     Entry e;
@@ -223,6 +225,7 @@ void YummyLife::ChatLog::add(const char* speakerName, const char* text, bool isS
     if (e.text.size() > 48) e.text = e.text.substr(0, 46) + "..";
 
     entries.push_back(e);
+    lastAddAppended = true;
     if (entries.size() > 60) entries.erase(entries.begin());
 }
 
@@ -240,6 +243,13 @@ void YummyLife::ChatLog::addEvent(const char* text, float r, float g, float b) {
 
     entries.push_back(e);
     if (entries.size() > 60) entries.erase(entries.begin());
+    // an event is never a mention target
+    lastAddAppended = false;
+}
+
+void YummyLife::ChatLog::markLastAsMention() {
+    if (!lastAddAppended || entries.empty()) return;
+    entries.back().kind = Entry::MENTION;
 }
 
 void YummyLife::ChatLog::draw() {
@@ -266,6 +276,11 @@ void YummyLife::ChatLog::draw() {
                 snprintf(line, sizeof(line), "! %d %s", e.age, e.text.c_str());
                 drawPos = HetuwMod::drawLeftTextWithBckgr(drawPos, line,
                         e.color[0], e.color[1], e.color[2]);
+            } else if (e.kind == Entry::MENTION) {
+                snprintf(line, sizeof(line), "> %s: %s",
+                        e.name.c_str(), e.text.c_str());
+                drawPos = HetuwMod::drawLeftTextWithBckgr(drawPos, line,
+                        1, 0.9, 0.2);
             } else {
                 snprintf(line, sizeof(line), "  %s: %s",
                         e.name.c_str(), e.text.c_str());
@@ -280,6 +295,7 @@ void YummyLife::ChatLog::draw() {
 
 void YummyLife::ChatLog::newLife() {
     entries.clear();
+    lastAddAppended = false;
 }
 
 
@@ -382,6 +398,9 @@ void YummyLife::Pings::onPlayerSays(int speakerID, const char* speech, int curse
     }
 
     if (!bOnNameMention) return;
+    // logged before the cooldown: repeat mentions inside the 5s window are
+    // separate events worth seeing, even though we only chime once
+    ChatLog::markLastAsMention();
     double now = game_getCurrentTime();
     if (now - lastNamePingTime < namePingCooldown) return;
     lastNamePingTime = now;
