@@ -1944,13 +1944,13 @@ bool YummyLife::FriendCodeSharing::complete(const char* email, const char* hashe
 
 std::vector<YummyLife::ActionQueue::Entry> YummyLife::ActionQueue::entries;
 bool YummyLife::ActionQueue::bEnabled = true;
-
-static const unsigned actionQueueMaxItems = 8;
+int YummyLife::ActionQueue::maxItems = 8;
+int YummyLife::ActionQueue::maxAge = 3;
 
 void YummyLife::ActionQueue::enqueue(const char* message, int targetX,
         int targetY, int actorID) {
     if (!bEnabled || message == NULL) return;
-    if (entries.size() >= actionQueueMaxItems) return;
+    if (maxItems > 0 && (int)entries.size() >= maxItems) return;
 
     Entry e;
     e.time = game_getCurrentTime();

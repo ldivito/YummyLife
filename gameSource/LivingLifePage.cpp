@@ -23966,7 +23966,8 @@ void LivingLifePage::step() {
         nextActionMessageToSend == NULL &&
         ourLiveObject != NULL ) {
 
-        YummyLife::ActionQueue::expire( game_getCurrentTime(), 3.0 );
+        YummyLife::ActionQueue::expire( game_getCurrentTime(),
+                                        YummyLife::ActionQueue::maxAge );
 
         std::string qMsg;
         int qX, qY, qActor;

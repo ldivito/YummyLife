@@ -917,6 +917,7 @@ void HetuwMod::initSettings() {
 
 	// YummyLife
 	yumConfig::registerSetting("key_print_oholcurse_profile", charKey_PrintOholCurseProfile, {preComment: "\n"});
+	yumConfig::registerSetting("key_clear_action_queue", charKey_ClearActionQueue);
 
 	const char *photoInstructions =
 	    "\n"
@@ -1021,6 +1022,9 @@ void HetuwMod::initSettings() {
 	yumConfig::registerScaledSetting("qol_text_scale", qolTextScale, 10, {postComment: " // text size of the newer YummyLife overlays (family tree, chat log, hover tags...), 10 = full size, default 7"});
 	yumConfig::registerSetting("show_baby_feed_timers", bDrawBabyFeedTimers, {postComment: " // show seconds-since-last-fed over babies so you can time pickups"});
 	yumConfig::registerSetting("log_chat", YummyLife::ChatLog::bLogToFile, {postComment: " // write speech and pings to " hetuwLogFileName});
+	yumConfig::registerSetting("enable_action_queue", YummyLife::ActionQueue::bEnabled, {postComment: " // queue mouse actions instead of dropping ones sent while another is in flight"});
+	yumConfig::registerSetting("action_queue_max_items", YummyLife::ActionQueue::maxItems, {postComment: " // most actions held at once"});
+	yumConfig::registerSetting("action_queue_max_age", YummyLife::ActionQueue::maxAge, {postComment: " // seconds before a queued action is considered stale"});
 	// ... to here
 
 	static std::map<std::string, int> drawNamesMap = {
@@ -5548,6 +5552,12 @@ void HetuwMod::drawHelp() {
 	if (YummyLife::ChatLog::bShow) setHelpColorSpecial();
 	else setHelpColorNormal();
 	snprintf(str, sizeof(str), "%c TOGGLE CHAT LOG", toupper(charKey_ShowChatLog));
+	livingLifePage->hetuwDrawScaledHandwritingFont( str, drawPos, guiScale );
+	drawPos.y -= lineHeight;
+
+	if (YummyLife::ActionQueue::size() > 0) setHelpColorSpecial();
+	else setHelpColorNormal();
+	snprintf(str, sizeof(str), "%c CLEAR ACTION QUEUE", toupper(charKey_ClearActionQueue));
 	livingLifePage->hetuwDrawScaledHandwritingFont( str, drawPos, guiScale );
 	drawPos.y -= lineHeight;
 

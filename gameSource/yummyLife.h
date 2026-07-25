@@ -185,6 +185,8 @@ class YummyLife {
 
             public:
                 static bool bEnabled;
+                static int maxItems;    // config: action_queue_max_items
+                static int maxAge;      // config: action_queue_max_age, seconds
                 static void enqueue(const char* message, int targetX, int targetY,
                         int actorID);
                 // false when empty; otherwise fills the out params from the head
