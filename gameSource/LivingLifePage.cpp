@@ -27177,7 +27177,8 @@ void LivingLifePage::pointerDown( float inX, float inY ) {
                 // faster juggling annoys real players and can desync
                 bool queueable =
                     YummyLife::ActionQueue::bEnabled &&
-                    strncmp( queuedMessage, "BABY ", 5 ) != 0;
+                    strncmp( queuedMessage, "BABY ", 5 ) != 0 &&
+                    strncmp( queuedMessage, "UBABY ", 6 ) != 0;
 
                 if( queueable &&
                     ( nextActionMessageToSend != NULL ||

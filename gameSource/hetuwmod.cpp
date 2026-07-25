@@ -1202,6 +1202,7 @@ void HetuwMod::initOnBirth() { // will be called from LivingLifePage.cpp
 
 	YummyLife::Pings::newLife();
 	YummyLife::ChatLog::newLife();
+	YummyLife::ActionQueue::clear();
 	lastFertileCount = -1;
 	babyLastFedTime.clear();
 
