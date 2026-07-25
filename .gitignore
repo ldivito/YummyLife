@@ -53,3 +53,7 @@ CMakeCache.txt
 CPP-HTTPLib
 openssl-3.0.15
 nlohmann
+
+# Local (mac fork):
+.DS_Store
+.claude/

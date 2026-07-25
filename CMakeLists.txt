@@ -194,6 +194,36 @@ if(WIN32)
     target_compile_options(YummyLife_windows PRIVATE ${CLIENT_COMPILE_OPTIONS})
     target_link_libraries(YummyLife_windows opengl32 glu32 mingw32 SDLmain SDL wsock32 winmm ssl crypto ws2_32 crypt32)
     target_link_options(YummyLife_windows PRIVATE -mwindows -static-libstdc++ -static-libgcc)
+elseif(APPLE)
+    # __mac__ activates the existing Mac code paths in minorGems (working
+    # directory handling, <OpenGL/gl.h> headers, <SDL.h> includes).
+    # LINUX must stay undefined here or #ifdef LINUX / #elif __mac__
+    # chains take the wrong branch.
+    add_definitions(-D__mac__ -DBSD -DGL_SILENCE_DEPRECATION -DCPPHTTPLIB_OPENSSL_SUPPORT)
+
+    enable_language(OBJC)
+    add_executable(YummyLife_mac ${CLIENT_SOURCE_FILES} ${MINORGEMS_SOURCE_FILES}
+        minorGems/game/platforms/SDL/mac/MenuBarHelper.m)
+    target_compile_options(YummyLife_mac PRIVATE ${CLIENT_COMPILE_OPTIONS})
+
+    # SDL 1.2 API provided by sdl12-compat (brew install sdl12-compat).
+    # FindSDL resolves it from the Homebrew prefix and adds SDLmain plus
+    # -framework Cocoa itself. Under __mac__ the code includes <SDL.h>
+    # directly, so SDL_INCLUDE_DIR (the .../include/SDL dir) is correct;
+    # its parent is added too for any <SDL/SDL.h> includes.
+    find_package(SDL REQUIRED)
+    get_filename_component(SDL_INCLUDE_PARENT ${SDL_INCLUDE_DIR} DIRECTORY)
+    target_include_directories(YummyLife_mac PRIVATE ${SDL_INCLUDE_DIR} ${SDL_INCLUDE_PARENT})
+    target_link_libraries(YummyLife_mac ${SDL_LIBRARY})
+
+    # openssl@3 is keg-only in Homebrew
+    if(NOT DEFINED OPENSSL_ROOT_DIR)
+        set(OPENSSL_ROOT_DIR "/opt/homebrew/opt/openssl@3")
+    endif()
+    find_package(OpenSSL REQUIRED)
+    target_link_libraries(YummyLife_mac OpenSSL::SSL OpenSSL::Crypto)
+
+    target_link_libraries(YummyLife_mac "-framework OpenGL")
 else()
     add_definitions(-DLINUX -DCPPHTTPLIB_OPENSSL_SUPPORT)
 
