@@ -452,15 +452,35 @@ Beside the existing `ChatLog::draw(); Pings::draw();` calls:
 
 - [ ] **Step 4: Clear the queue on a movement click in `gameSource/LivingLifePage.cpp`**
 
-In `pointerDown`, inside the `if( mustMove ) {` block (around `:27124`), as its first statement:
+**`mustMove` does not mean "the player asked to move."** It is set true both by a plain click on empty ground (`:26647`, `destID == 0`) *and* by clicking a non-adjacent object when a path is found (`:26899`, alongside `canExecute = true`). The second is the queue's core use case. Since the enqueue runs earlier in the same `pointerDown` call, clearing on `mustMove` alone would enqueue an action and then immediately wipe the whole queue, so only already-adjacent targets would ever queue.
+
+Clear only when the click did **not** act. Declare a flag in a scope enclosing both the `if( canExecute && ! killMode )` block and the `if( mustMove )` block — verify the actual scope in source, they are siblings inside `pointerDown`:
+
+```cpp
+    bool actionThisClick = false;
+```
+
+Set it `true` on both paths of the queueable decision — the `enqueue` branch and the `hetuwStageAction` branch. Then, as the first statement of the `mustMove` block:
 
 ```cpp
     if( mustMove ) {
-        // YummyLife: a plain move means the player changed their mind
-        YummyLife::ActionQueue::clear();
+        // YummyLife: a move that does not also act means the player
+        // changed their mind
+        if( ! actionThisClick ) {
+            YummyLife::ActionQueue::clear();
+            }
 ```
 
-This also covers panic movement — fleeing an animal drops the queue automatically.
+Resulting behaviour:
+
+| Click | Acted? | Queue |
+|---|---|---|
+| empty ground | no | cleared |
+| fleeing an animal | no | cleared |
+| far tree (walk + act) | yes | kept, entry added |
+| adjacent tree | yes | kept, entry added |
+
+This still covers panic movement — fleeing drops the queue automatically.
 
 - [ ] **Step 5: Add the clear key in `gameSource/hetuwmod.cpp`**
 
@@ -498,8 +518,9 @@ Expected: exit `0`, `0` errors.
 Install, confirm hashes, then in game:
 
 1. Queue 3+ chops — a row of pips appears under the player, the leftmost brighter than the rest, and shrinks as they drain; nothing appears for a single action.
-2. Queue chops, then click distant ground — queue clears and you simply walk.
-3. Queue chops, then press `,` — queue clears without moving.
+2. Queue chops, then click distant **empty ground** — queue clears and you simply walk.
+3. Queue chops, then click a **distant tree** (a target you must walk to) — the queue is **kept** and the new action is added. This is the case the `mustMove` conflation broke; verify it explicitly.
+4. Queue chops, then press `,` — queue clears without moving.
 
 - [ ] **Step 8: Commit**
 
