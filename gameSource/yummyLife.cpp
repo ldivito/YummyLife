@@ -202,6 +202,7 @@ static const int chatLogMaxLines = 16;
 
 std::vector<YummyLife::ChatLog::Entry> YummyLife::ChatLog::entries;
 bool YummyLife::ChatLog::bShow = false;
+bool YummyLife::ChatLog::bLogToFile = true;
 bool YummyLife::ChatLog::lastAddAppended = false;
 int YummyLife::ChatLog::scrollPos = -1;
 
@@ -226,6 +227,10 @@ void YummyLife::ChatLog::add(const char* speakerName, const char* text, bool isS
     size_t meta = e.text.find(" *map");
     if (meta != std::string::npos) e.text = e.text.substr(0, meta);
     if (e.text.empty()) return;
+    if (bLogToFile) {
+        HetuwMod::writeLineToLogs(isSelf ? "say_self" : "say",
+                e.name + hetuwLogSeperator + e.text);
+    }
     if (e.text.size() > 48) e.text = e.text.substr(0, 46) + "..";
 
     entries.push_back(e);
@@ -238,8 +243,12 @@ void YummyLife::ChatLog::addEvent(const char* text, float r, float g, float b) {
     Entry e;
     e.kind = Entry::EVENT;
     e.text = text;
-    if (e.text.size() > 48) e.text = e.text.substr(0, 46) + "..";
     e.age = (int)HetuwMod::ourAge;
+    if (bLogToFile) {
+        HetuwMod::writeLineToLogs("ping",
+                std::to_string(e.age) + hetuwLogSeperator + e.text);
+    }
+    if (e.text.size() > 48) e.text = e.text.substr(0, 46) + "..";
     e.color[0] = r;
     e.color[1] = g;
     e.color[2] = b;
@@ -252,6 +261,11 @@ void YummyLife::ChatLog::addEvent(const char* text, float r, float g, float b) {
 void YummyLife::ChatLog::markLastAsMention() {
     if (!lastAddAppended || entries.empty()) return;
     entries.back().kind = Entry::MENTION;
+    if (bLogToFile) {
+        HetuwMod::writeLineToLogs("ping",
+                std::to_string((int)HetuwMod::ourAge) + hetuwLogSeperator +
+                "MENTIONED BY " + entries.back().name);
+    }
 }
 
 void YummyLife::ChatLog::scroll(int dir) {

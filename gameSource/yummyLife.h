@@ -156,6 +156,7 @@ class YummyLife {
 
             public:
                 static bool bShow;
+                static bool bLogToFile;
                 static void add(const char* speakerName, const char* text, bool isSelf);
                 // age-stamped ping event line
                 static void addEvent(const char* text, float r, float g, float b);

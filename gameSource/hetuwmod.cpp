@@ -1019,6 +1019,7 @@ void HetuwMod::initSettings() {
 	yumConfig::registerSetting("afk_auto_reply", YummyLife::Pings::bAfkAutoReply, {postComment: " // while /AFK, auto-answer players who say your name"});
 	yumConfig::registerScaledSetting("qol_text_scale", qolTextScale, 10, {postComment: " // text size of the newer YummyLife overlays (family tree, chat log, hover tags...), 10 = full size, default 7"});
 	yumConfig::registerSetting("show_baby_feed_timers", bDrawBabyFeedTimers, {postComment: " // show seconds-since-last-fed over babies so you can time pickups"});
+	yumConfig::registerSetting("log_chat", YummyLife::ChatLog::bLogToFile, {postComment: " // write speech and pings to " hetuwLogFileName});
 	// ... to here
 
 	static std::map<std::string, int> drawNamesMap = {
