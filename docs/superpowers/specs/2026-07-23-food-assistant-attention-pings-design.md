@@ -85,7 +85,12 @@ the player's attention. Three events:
   metadata), first-name prefixes, cleared on rebirth. Extended 2026-07-25 to
   carry ping history: speech that mentions us is highlighted in place, and
   non-speech pings become age-stamped `!` event lines coloured to match their
-  flash. See `2026-07-25-ping-history-chat-log-design.md`.
+  flash. See `2026-07-25-ping-history-chat-log-design.md`. Further extended
+  2026-07-25: the panel is mouse-wheel scrollable through full history with a
+  `CHAT LOG [N-M of T]` header, and every speech line and ping (including
+  mentions) is written in full to `yumlog.txt` before the 48-char display
+  clamp, gated by `log_chat` (default on) on top of the `hetuw_log` master
+  switch.
 - **Container peek** (`show_container_peek`) — hovering a tile whose container
   has contents lists aggregated counts next to the cursor (top-level +
   sub-contained, via new `LivingLifePage::hetuwGetContained`); capped at 10
