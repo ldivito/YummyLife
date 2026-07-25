@@ -49,7 +49,8 @@ All observation gates are solo-testable.
 | `gameSource/LivingLifePage.cpp` | staging helper, capture, drain, movement-clear | Modify (Tasks 1–3) |
 | `gameSource/yummyLife.h` | declare `YummyLife::ActionQueue` | Modify (Tasks 2–4) |
 | `gameSource/yummyLife.cpp` | queue storage and draw | Modify (Tasks 2–4) |
-| `gameSource/hetuwmod.cpp` | config registrations, clear key | Modify (Tasks 3–4) |
+| `gameSource/hetuwmod.h` | declare the clear-key static | Modify (Task 3) |
+| `gameSource/hetuwmod.cpp` | config registrations, clear key, help line | Modify (Tasks 3–4) |
 
 ---
 
