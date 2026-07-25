@@ -195,6 +195,7 @@ class YummyLife {
                 static void expire(double now, double maxAge);
                 static void clear();
                 static unsigned size();
+                static void draw();     // pip row, shown at 2+ queued
         };
 
         // Attention pings: sound + screen flash when something needs the

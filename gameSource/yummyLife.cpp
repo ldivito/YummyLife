@@ -127,6 +127,7 @@ void YummyLife::livingLifeStep(){
 void YummyLife::livingLifeDraw(){
     ChatLog::draw();
     Pings::draw();
+    ActionQueue::draw();
     if(AFK::isAFK()){
         HetuwFont *customFont = HetuwMod::customFont;
         double scale = customFont->hetuwGetScaleFactor();
@@ -1987,6 +1988,32 @@ void YummyLife::ActionQueue::clear() {
 
 unsigned YummyLife::ActionQueue::size() {
     return (unsigned)entries.size();
+}
+
+void YummyLife::ActionQueue::draw() {
+    if (entries.size() < 2) return;
+
+    float guiScale = HetuwMod::guiScale;
+    float ts = HetuwMod::getQolTextScale();
+
+    double pipW = 10 * guiScale * ts;
+    double pipH = 6 * guiScale * ts;
+    double gap  = 5 * guiScale * ts;
+
+    unsigned n = (unsigned)entries.size();
+    double totalW = n * pipW + (n - 1) * gap;
+
+    // centred under the player
+    doublePair pos = lastScreenViewCenter;
+    pos.x -= totalW / 2 - pipW / 2;
+    pos.y -= 90 * guiScale;
+
+    for (unsigned i = 0; i < n; i++) {
+        // head of the queue brightest, the rest dimmer
+        setDrawColor(0.6, 0.9, 1, i == 0 ? 0.9 : 0.45);
+        drawRect(pos, pipW / 2, pipH / 2);
+        pos.x += pipW + gap;
+    }
 }
 
 

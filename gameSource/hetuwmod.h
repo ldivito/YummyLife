@@ -289,6 +289,7 @@ public:
 	static unsigned char charKey_ShowNames;
 	static unsigned char charKey_ShowChatLog;
 	static unsigned char charKey_ShowKinTree;
+	static unsigned char charKey_ClearActionQueue;
 	static unsigned char charKey_ShowCords;
 	static unsigned char charKey_ShowPlayersInRange;
 	static unsigned char charKey_ShowDeathMessages;

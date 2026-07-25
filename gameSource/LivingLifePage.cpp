@@ -27203,6 +27203,8 @@ void LivingLifePage::pointerDown( float inX, float inY ) {
 
     
     if( mustMove ) {
+        // YummyLife: a plain move means the player changed their mind
+        YummyLife::ActionQueue::clear();
 
         char oldPathExists = ( ourLiveObject->pathToDest != NULL );
         

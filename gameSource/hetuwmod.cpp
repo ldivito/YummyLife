@@ -103,6 +103,7 @@ unsigned char HetuwMod::charKey_ShowHelp = 'h';
 unsigned char HetuwMod::charKey_ShowNames = 'n';
 unsigned char HetuwMod::charKey_ShowChatLog = 'i';
 unsigned char HetuwMod::charKey_ShowKinTree = '.';
+unsigned char HetuwMod::charKey_ClearActionQueue = ',';
 unsigned char HetuwMod::charKey_ShowCords = 'z';
 unsigned char HetuwMod::charKey_ShowPlayersInRange = 'p';
 unsigned char HetuwMod::charKey_ShowDeathMessages = 254;
@@ -3806,6 +3807,10 @@ bool HetuwMod::livingLifeKeyDown(unsigned char inASCII) {
 	if (!commandKey && isCharKey(inASCII, charKey_ShowChatLog)) {
 		YummyLife::ChatLog::bShow = !YummyLife::ChatLog::bShow;
 		if (YummyLife::ChatLog::bShow) YummyLife::ChatLog::resetScroll();
+		return true;
+	}
+	if (!commandKey && isCharKey(inASCII, charKey_ClearActionQueue)) {
+		YummyLife::ActionQueue::clear();
 		return true;
 	}
 	if (!commandKey && isCharKey(inASCII, charKey_ShowKinTree)) {
