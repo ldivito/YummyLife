@@ -1936,6 +1936,60 @@ bool YummyLife::FriendCodeSharing::complete(const char* email, const char* hashe
 
 
 
+// ---------------------------------------------------------------------------
+// YummyLife::ActionQueue — queued mouse actions, drained into the client's
+// one-slot pending action. Never sends to the server itself.
+// ---------------------------------------------------------------------------
+
+std::vector<YummyLife::ActionQueue::Entry> YummyLife::ActionQueue::entries;
+bool YummyLife::ActionQueue::bEnabled = true;
+
+static const unsigned actionQueueMaxItems = 8;
+
+void YummyLife::ActionQueue::enqueue(const char* message, int targetX,
+        int targetY, int actorID) {
+    if (!bEnabled || message == NULL) return;
+    if (entries.size() >= actionQueueMaxItems) return;
+
+    Entry e;
+    e.time = game_getCurrentTime();
+    e.message = message;
+    e.targetX = targetX;
+    e.targetY = targetY;
+    e.actorID = actorID;
+    entries.push_back(e);
+}
+
+bool YummyLife::ActionQueue::frontEntry(std::string* outMessage, int* outTargetX,
+        int* outTargetY, int* outActorID) {
+    if (entries.empty()) return false;
+    const Entry &e = entries.front();
+    *outMessage = e.message;
+    *outTargetX = e.targetX;
+    *outTargetY = e.targetY;
+    *outActorID = e.actorID;
+    return true;
+}
+
+void YummyLife::ActionQueue::popFront() {
+    if (!entries.empty()) entries.erase(entries.begin());
+}
+
+void YummyLife::ActionQueue::expire(double now, double maxAge) {
+    while (!entries.empty() && now - entries.front().time > maxAge) {
+        entries.erase(entries.begin());
+    }
+}
+
+void YummyLife::ActionQueue::clear() {
+    entries.clear();
+}
+
+unsigned YummyLife::ActionQueue::size() {
+    return (unsigned)entries.size();
+}
+
+
 // ============================================================
 // YummyLife decay timer system
 // ============================================================

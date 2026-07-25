@@ -171,6 +171,32 @@ class YummyLife {
                 static void newLife();
         };
 
+        // Queued mouse-driven actions, drained into the client's one-slot
+        // pending action. Never talks to the server.
+        class ActionQueue {
+            struct Entry {
+                double time;
+                std::string message;
+                int targetX;
+                int targetY;
+                int actorID;
+            };
+            static std::vector<Entry> entries;
+
+            public:
+                static bool bEnabled;
+                static void enqueue(const char* message, int targetX, int targetY,
+                        int actorID);
+                // false when empty; otherwise fills the out params from the head
+                static bool frontEntry(std::string* outMessage, int* outTargetX,
+                        int* outTargetY, int* outActorID);
+                static void popFront();
+                // drop head entries older than maxAge seconds
+                static void expire(double now, double maxAge);
+                static void clear();
+                static unsigned size();
+        };
+
         // Attention pings: sound + screen flash when something needs the
         // player's attention (name mentioned, baby born, got cursed)
         class Pings {

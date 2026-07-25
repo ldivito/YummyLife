@@ -23957,11 +23957,54 @@ void LivingLifePage::step() {
     
 
     double currentTime = game_getCurrentTime();
-    
+
+
+    // YummyLife: feed the pending slot from the action queue. Yields when the
+    // slot is occupied -- the mod's own hetuwSetNextActionMessage also writes
+    // it (auto-road-run), and an already-staged action has passed its checks.
+    if( YummyLife::ActionQueue::size() > 0 &&
+        nextActionMessageToSend == NULL &&
+        ourLiveObject != NULL ) {
+
+        YummyLife::ActionQueue::expire( game_getCurrentTime(), 3.0 );
+
+        std::string qMsg;
+        int qX, qY, qActor;
+
+        while( YummyLife::ActionQueue::frontEntry( &qMsg, &qX, &qY,
+                                                   &qActor ) ) {
+
+            if( ourLiveObject->holdingID != qActor ) {
+                // we swapped tools; this action no longer means what we meant
+                YummyLife::ActionQueue::popFront();
+                continue;
+                }
+
+            int mapX = qX - mMapOffsetX + mMapD / 2;
+            int mapY = qY - mMapOffsetY + mMapD / 2;
+
+            int targetID = 0;
+            if( mapY >= 0 && mapY < mMapD &&
+                mapX >= 0 && mapX < mMapD ) {
+                targetID = mMap[ mapY * mMapD + mapX ];
+                }
+
+            if( targetID <= 0 ||
+                getTrans( ourLiveObject->holdingID, targetID ) == NULL ) {
+                // whatever is there now has no interaction with what we hold
+                YummyLife::ActionQueue::popFront();
+                continue;
+                }
+
+            hetuwStageAction( qMsg.c_str(), qX, qY );
+            YummyLife::ActionQueue::popFront();
+            break;
+            }
+        }
 
     if( nextActionMessageToSend != NULL
         && ourLiveObject != NULL
-        && ourLiveObject->currentSpeed == 0 
+        && ourLiveObject->currentSpeed == 0
         && (
             isGridAdjacent( ourLiveObject->xd, ourLiveObject->yd,
                             playerActionTargetX, playerActionTargetY )
@@ -27129,7 +27172,24 @@ void LivingLifePage::pointerDown( float inX, float inY ) {
                                  sendX( clickDestX ),
                                  sendY( clickDestY ), extra );
 
-                hetuwStageAction( queuedMessage, clickDestX, clickDestY );
+                // never queue player-targeted actions; BABY in particular
+                // is deliberately exempt from delay reduction because
+                // faster juggling annoys real players and can desync
+                bool queueable =
+                    YummyLife::ActionQueue::bEnabled &&
+                    strncmp( queuedMessage, "BABY ", 5 ) != 0;
+
+                if( queueable &&
+                    ( nextActionMessageToSend != NULL ||
+                      YummyLife::ActionQueue::size() > 0 ) ) {
+
+                    YummyLife::ActionQueue::enqueue(
+                        queuedMessage, clickDestX, clickDestY,
+                        ourLiveObject->holdingID );
+                    }
+                else {
+                    hetuwStageAction( queuedMessage, clickDestX, clickDestY );
+                    }
 
                 delete [] queuedMessage;
                 }
