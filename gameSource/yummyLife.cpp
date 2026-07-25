@@ -18,6 +18,8 @@ using json = nlohmann::json;
 #include "minorGems/game/gameGraphics.h"
 #include "minorGems/game/drawUtils.h"
 
+#include "groundSprites.h"
+
 #include "minorGems/util/random/JenkinsRandomSource.h"
 
 #include "fitnessScore.h"
@@ -2003,17 +2005,24 @@ void YummyLife::ActionQueue::draw() {
     float guiScale = HetuwMod::guiScale;
     float ts = HetuwMod::getQolTextScale();
 
-    double pipW = 10 * guiScale * ts;
-    double pipH = 6 * guiScale * ts;
-    double gap  = 5 * guiScale * ts;
+    double pipW = 34 * guiScale * ts;
+    double pipH = 18 * guiScale * ts;
+    double gap  = 14 * guiScale * ts;
 
     unsigned n = (unsigned)entries.size();
     double totalW = n * pipW + (n - 1) * gap;
 
     // centred under the player
-    doublePair pos = lastScreenViewCenter;
+    doublePair pos;
+    LiveObject *us = HetuwMod::ourLiveObject;
+    if (us != NULL) {
+        pos.x = us->currentPos.x * CELL_D;
+        pos.y = us->currentPos.y * CELL_D;
+    } else {
+        pos = lastScreenViewCenter;
+    }
     pos.x -= totalW / 2 - pipW / 2;
-    pos.y -= 90 * guiScale;
+    pos.y -= 130 * guiScale;
 
     for (unsigned i = 0; i < n; i++) {
         // head of the queue brightest, the rest dimmer

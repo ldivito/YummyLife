@@ -1023,8 +1023,8 @@ void HetuwMod::initSettings() {
 	yumConfig::registerSetting("show_baby_feed_timers", bDrawBabyFeedTimers, {postComment: " // show seconds-since-last-fed over babies so you can time pickups"});
 	yumConfig::registerSetting("log_chat", YummyLife::ChatLog::bLogToFile, {postComment: " // write speech and pings to " hetuwLogFileName});
 	yumConfig::registerSetting("enable_action_queue", YummyLife::ActionQueue::bEnabled, {postComment: " // queue mouse actions instead of dropping ones sent while another is in flight"});
-	yumConfig::registerSetting("action_queue_max_items", YummyLife::ActionQueue::maxItems, {postComment: " // most actions held at once"});
-	yumConfig::registerSetting("action_queue_max_age", YummyLife::ActionQueue::maxAge, {postComment: " // seconds before a queued action is considered stale"});
+	yumConfig::registerSetting("action_queue_max_items", YummyLife::ActionQueue::maxItems, {postComment: " // most actions held at once; 0 or less = unlimited"});
+	yumConfig::registerSetting("action_queue_max_age", YummyLife::ActionQueue::maxAge, {postComment: " // seconds before a queued action goes stale; 0 or less disables the queue"});
 	// ... to here
 
 	static std::map<std::string, int> drawNamesMap = {
