@@ -374,6 +374,10 @@ void YummyLife::Pings::cursePing() {
     double now = game_getCurrentTime();
     if (now - lastCursePingTime < cursePingCooldown) return;
     lastCursePingTime = now;
+    // logged AFTER the cooldown, unlike the other pings: this cooldown
+    // deduplicates one curse seen on both the speech and CU paths, so
+    // logging above it would produce two lines per curse
+    ChatLog::addEvent("YOU WERE CURSED", 1, 0.1, 0.1);
     playChime(true);
     flash(1, 0.1, 0.1);
 }
@@ -410,6 +414,8 @@ void YummyLife::Pings::onPlayerSays(int speakerID, const char* speech, int curse
 
 void YummyLife::Pings::onBabyBorn() {
     if (!bEnabled || !bOnBabyBorn) return;
+    // logged before the cooldown: twins are two real births
+    ChatLog::addEvent("YOUR BABY WAS BORN", 1, 0.5, 0.8);
     double now = game_getCurrentTime();
     if (now - lastBabyPingTime < babyPingCooldown) return;
     lastBabyPingTime = now;
