@@ -204,6 +204,7 @@ void YummyLife::ChatLog::add(const char* speakerName, const char* text, bool isS
     if (text == NULL || text[0] == '\0') return;
 
     Entry e;
+    e.kind = Entry::SPEECH;
     if (isSelf) {
         e.name = "YOU";
     } else if (speakerName != NULL && speakerName[0] != '\0') {
@@ -225,6 +226,22 @@ void YummyLife::ChatLog::add(const char* speakerName, const char* text, bool isS
     if (entries.size() > 60) entries.erase(entries.begin());
 }
 
+void YummyLife::ChatLog::addEvent(const char* text, float r, float g, float b) {
+    if (text == NULL || text[0] == '\0') return;
+
+    Entry e;
+    e.kind = Entry::EVENT;
+    e.text = text;
+    if (e.text.size() > 48) e.text = e.text.substr(0, 46) + "..";
+    e.age = (int)HetuwMod::ourAge;
+    e.color[0] = r;
+    e.color[1] = g;
+    e.color[2] = b;
+
+    entries.push_back(e);
+    if (entries.size() > 60) entries.erase(entries.begin());
+}
+
 void YummyLife::ChatLog::draw() {
     if (!bShow) return;
 
@@ -240,15 +257,22 @@ void YummyLife::ChatLog::draw() {
     if (entries.empty()) {
         HetuwMod::drawLeftTextWithBckgr(drawPos, "(NOTHING SAID YET)", 0.7, 0.7, 0.7);
     } else {
-        const unsigned maxLines = 14;
+        const unsigned maxLines = 16;
         unsigned start = entries.size() > maxLines ? entries.size() - maxLines : 0;
         char line[128];
         for (unsigned i=start; i<entries.size(); i++) {
-            snprintf(line, sizeof(line), "%s: %s",
-                    entries[i].name.c_str(), entries[i].text.c_str());
-            bool self = entries[i].name == "YOU";
-            drawPos = HetuwMod::drawLeftTextWithBckgr(drawPos, line,
-                    self ? 1 : 1, self ? 0.9 : 1, self ? 0.4 : 1);
+            const Entry &e = entries[i];
+            if (e.kind == Entry::EVENT) {
+                snprintf(line, sizeof(line), "! %d %s", e.age, e.text.c_str());
+                drawPos = HetuwMod::drawLeftTextWithBckgr(drawPos, line,
+                        e.color[0], e.color[1], e.color[2]);
+            } else {
+                snprintf(line, sizeof(line), "  %s: %s",
+                        e.name.c_str(), e.text.c_str());
+                bool self = e.name == "YOU";
+                drawPos = HetuwMod::drawLeftTextWithBckgr(drawPos, line,
+                        1, self ? 0.9 : 1, self ? 0.4 : 1);
+            }
         }
     }
     customFont->hetuwSetScaleFactor(scale);
@@ -387,6 +411,7 @@ void YummyLife::Pings::labelPing(const char* msg, bool curseSound,
         float r, float g, float b) {
     snprintf(milestoneMsg, sizeof(milestoneMsg), "%s", msg);
     milestoneMsgTime = game_getCurrentTime();
+    ChatLog::addEvent(msg, r, g, b);
     playChime(curseSound);
     flash(r, g, b);
 }

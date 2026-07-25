@@ -139,17 +139,24 @@ class YummyLife {
                 static bool complete(const char* email, const char* hashedChallenge); // Completes the login process with the challenge response
         };
 
-        // Chat scrollback: history of recent nearby speech, toggled with a key
+        // Chat scrollback: history of recent nearby speech and attention-ping
+        // events, toggled with a key
         class ChatLog {
             struct Entry {
-                std::string name;
+                enum Kind { SPEECH, MENTION, EVENT };
+                Kind kind;
+                std::string name;   // unused for EVENT
                 std::string text;
+                int age;            // EVENT only
+                float color[3];     // EVENT only
             };
             static std::vector<Entry> entries;
 
             public:
                 static bool bShow;
                 static void add(const char* speakerName, const char* text, bool isSelf);
+                // age-stamped ping event line
+                static void addEvent(const char* text, float r, float g, float b);
                 static void draw();     // call from livingLifeDraw when bShow
                 static void newLife();
         };
