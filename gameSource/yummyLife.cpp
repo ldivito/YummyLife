@@ -1940,8 +1940,11 @@ bool YummyLife::FriendCodeSharing::complete(const char* email, const char* hashe
 
 
 // ---------------------------------------------------------------------------
-// YummyLife::ActionQueue — queued mouse actions, drained into the client's
-// one-slot pending action. Never sends to the server itself.
+// YummyLife::ActionQueue — mouse CLICKS captured at the point the client
+// would otherwise discard them (an action is already awaiting server ack),
+// replayed through pointerDown once that ack lands. It stores clicks, not
+// actions: what a click means is re-derived against the current map at
+// replay time. Never sends to the server itself.
 // ---------------------------------------------------------------------------
 
 std::vector<YummyLife::ActionQueue::Entry> YummyLife::ActionQueue::entries;
@@ -1952,6 +1955,10 @@ int YummyLife::ActionQueue::maxAge = 3;
 void YummyLife::ActionQueue::enqueue(float clickX, float clickY, char modClick,
         int actorID, int targetX, int targetY, char isMove) {
     if (!bEnabled) return;
+    // At the cap we drop the NEWEST click rather than evicting the oldest.
+    // Both are defensible; this way the queue you can see (the pips) is the
+    // queue that will run, and maxAge already bounds how stale the head can
+    // get. Changing this would also change what the pip row means.
     if (maxItems > 0 && (int)entries.size() >= maxItems) return;
 
     Entry e;
@@ -1985,8 +1992,8 @@ void YummyLife::ActionQueue::popFront() {
     if (!entries.empty()) entries.erase(entries.begin());
 }
 
-void YummyLife::ActionQueue::expire(double now, double maxAge) {
-    while (!entries.empty() && now - entries.front().time > maxAge) {
+void YummyLife::ActionQueue::expire(double now, double inMaxAge) {
+    while (!entries.empty() && now - entries.front().time > inMaxAge) {
         entries.erase(entries.begin());
     }
 }
@@ -2005,6 +2012,14 @@ void YummyLife::ActionQueue::draw() {
     float guiScale = HetuwMod::guiScale;
     float ts = HetuwMod::getQolTextScale();
 
+    // These are WORLD units, not pixels: a tile is CELL_D = 128, so a pip is
+    // about a quarter tile wide and the row sits about one tile below the
+    // player's feet. Writing them as if they were pixels is what made the
+    // first version of this row invisible.
+    //
+    // The offset scales by guiScale only, deliberately: the row should stay
+    // clear of the player sprite (which does not follow qol_text_scale) even
+    // when the pips themselves are shrunk by it.
     double pipW = 34 * guiScale * ts;
     double pipH = 18 * guiScale * ts;
     double gap  = 14 * guiScale * ts;

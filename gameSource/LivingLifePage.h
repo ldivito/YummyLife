@@ -612,8 +612,13 @@ class LivingLifePage : public GamePage, public ActionListener {
 		// YummyLife: flat list of items inside the container on this tile
 		// (top-level and sub-contained), empty if none
 		void hetuwGetContained( int tileX, int tileY, SimpleVector<int> *out );
-		// YummyLife: is a visible player standing on this cell?
-		bool hetuwPlayerAtCell( int inCellX, int inCellY );
+		// YummyLife: is a visible player standing on, or near, this click
+		// cell? Widened because a click resolves onto the base tile of a
+		// tall sprite, not the cell it rounds to (see the definition).
+		bool hetuwPlayerNearClickCell( int inCellX, int inCellY );
+		// YummyLife: does this click cell, or one of the two below it,
+		// hold an object? "This click was not on bare ground."
+		bool hetuwObjectNearClickCell( int inCellX, int inCellY );
 		// YummyLife: stage an action into the pending slot exactly as a
 		// world click does (road-speed tweak included)
 		void hetuwStageAction( const char *inMessage,

@@ -1,7 +1,8 @@
 # Player action queue — design
 
 Date: 2026-07-25
-Status: **revision 2**, approved, not yet implemented
+Status: **revision 2**, implemented and merged to `master` 2026-07-25, plus a
+follow-up fix for click-cell resolution (see "Which cell a click is about")
 
 Implements the idea sketched by YumLife's maintainer in
 [selb/YumLife#49, "Player action queueing"](https://github.com/selb/YumLife/issues/49),
@@ -146,9 +147,36 @@ rationale has weakened. Revision 1 excluded `BABY `/`UBABY ` because faster
 juggling annoys real players and can desync; replay fires at most one action per
 acknowledgment, so it is no faster than ordinary clicking. The reason it remains
 is different and stronger: **players move, and the predicate cannot see them.**
-`getTrans` is checked against `mMap`, which holds objects, not people — so a
+The predicate is checked against `mMap`, which holds objects, not people — so a
 queued click on a person has no validity check at all, and would replay against
-whatever occupies that cell when its turn comes.
+whatever occupies that cell when its turn comes. Worse, one such path
+(`KILL`) sends to the server directly, outside the pending gate.
+
+### Which cell a click is about
+
+The cell a click *rounds to* is not the cell `pointerDown` *acts on*.
+`checkForPointerHit` starts from the same `lrintf( inX / CELL_D )`, then remaps
+onto the base tile of whatever tall sprite the click actually landed in —
+searching several cells around the raw cell, people included — and `pointerDown`
+takes its `clickDest` from that remapped cell. Sprites are drawn upward from
+their base, so a click on a tree canopy, a wall, or an adult's head rounds to an
+**empty** cell one or two above the real target.
+
+The queue cannot call `checkForPointerHit` to resolve this: that function
+rewrites `mCurMouseOverCell`/`mLastClickCell` and pushes onto the hover-fade
+trail, so a second call per click would corrupt mouse-over rendering. The queue
+therefore **widens instead of resolving**, asymmetrically, because the two false
+positives cost different things:
+
+- **Players** — generous band (x ±1, y −3..+2, matching `checkForPointerHit`'s
+  own reach). A false positive only means the click is not queued, which is the
+  pre-queue behaviour anyway.
+- **Objects** — the cell and the two below it. A false positive here means a
+  genuine bare-ground click stops clearing the queue, so this one stays tight.
+
+Because the move/action split is a *guess* made from a widened test, no entry may
+reach replay having passed no check at all: the held-item check runs for **every**
+entry, moves included. It needs no cell to be correct.
 
 ### Replay
 
@@ -310,9 +338,13 @@ via `build-mac.sh` and confirm `shasum` matches on both copies.
 In game, in this order — **item 1 is the gate revision 1 failed**:
 
 1. **The queue fills at all.** Three rapid chops on a tree: all three land, and a
-   2-pip row is visible. Watch the console — `Skipping click, action pending`
-   must stop appearing for queueable clicks. Revision 1 passed every other test
-   trivially because the queue was always empty.
+   2-pip row is visible. Revision 1 passed every other test trivially because
+   the queue was always empty. (`Skipping click, action pending` still prints on
+   every captured click — the `printf` is unconditional — so it is not a signal
+   either way. Pips are the signal.)
+   **1a. Click high, then low.** Three rapid chops aimed at the **top of the
+   canopy**, then three at the **base of the trunk**. Both must produce the same
+   pip count. Unequal counts mean the click-cell widening is too tight.
 2. Queue chops, then let the target vanish — surplus entries are discarded, not
    replayed as a walk onto the empty tile.
 3. Queue chops, then swap held item — remaining entries are discarded.
@@ -320,16 +352,29 @@ In game, in this order — **item 1 is the gate revision 1 failed**:
 5. Queue chops, then click a distant *tree* — queue is kept and the new click is
    added.
 6. Queue chops, then press `,` — queue clears without moving.
-7. Click a baby repeatedly — nothing queues, behaviour as before.
+7. Click a baby repeatedly — nothing queues, behaviour as before. **Then repeat
+   against a standing adult, clicking the head/hat.** A baby's sprite is short
+   enough that the raw cell and the resolved cell coincide, so the baby case
+   passes regardless; the adult's head is the one that tests the exclusion.
 8. **Container slot:** two rapid slot-uses on a `+useOnContained` container
    (knife on bread on a table) — the second acts on the item aimed at, not on
    whatever shifted into that index.
 9. **Auto-road-run:** queue chops, then start a road run — the queue survives.
 10. **Long-distance USE:** perform a ranged use, then immediately queue two chops
     — they are not fired from out of range.
-11. **Container inserts:** queue two "put item in basket" clicks. `getTrans(held,
-    container)` is likely null, so expect these to be discarded — confirm, so the
-    limitation is documented rather than reported later as a bug.
+11. **Container inserts:** queue two "put item in basket" clicks. With the
+    transition test removed from the predicate these should now queue and replay
+    **normally** — the earlier prediction that they would be discarded described
+    a draft predicate that no longer exists. Confirm which actually happens.
 12. `enable_action_queue=0` — behaviour identical to before the branch.
 13. `action_queue_max_age=0` — confirm it disables the queue rather than removing
     the age limit, and that the config comment says so.
+14. **Hold-to-walk across the ack window.** Press and hold to start a long walk,
+    click an action target mid-walk so it queues, and keep holding. Walking is
+    uninterrupted, the queued entry replays as an action rather than a walk, and
+    hold-to-walk still responds after release and re-press. This is the only
+    coverage of the `mouseDown`/`mouseDownFrames` save-and-restore, which is the
+    most delicate code in the feature.
+15. **Die with a full queue.** Queue 3+ actions, then die immediately. Nothing
+    replays on the death screen, and the queue is empty at the start of the next
+    life.

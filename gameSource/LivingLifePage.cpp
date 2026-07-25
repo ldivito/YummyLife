@@ -3115,16 +3115,60 @@ void LivingLifePage::hetuwStageAction( const char *inMessage,
 	playerActionTargetY = inClickDestY;
 	}
 
-// YummyLife: is a visible player standing on this cell?
-bool LivingLifePage::hetuwPlayerAtCell( int inCellX, int inCellY ) {
+// YummyLife: the cell a click ROUNDS to is not the cell pointerDown ACTS
+// on. checkForPointerHit (:24872) starts from the same lrintf rounding, then
+// remaps onto the base tile of whatever tall sprite the click actually landed
+// in -- searching several cells around the raw cell, people included -- and
+// pointerDown takes its clickDest from that remapped cell. Sprites are drawn
+// upward from their base tile, so a click on a tree canopy, a wall or an
+// adult's head rounds to an EMPTY cell one or two above the real target.
+//
+// The queue cannot call checkForPointerHit to resolve this properly: that
+// function rewrites mCurMouseOverCell/mLastClickCell and pushes onto the
+// hover-fade trail, so calling it a second time per click would corrupt
+// mouse-over rendering. So the two helpers below WIDEN instead of resolving
+// -- they answer "could this click plausibly be about a player / an object?"
+// rather than "which cell exactly".
+//
+// The two are deliberately asymmetric, because their false positives cost
+// different things:
+//   - players: a false positive only means this click is not queued, which
+//     is the pre-queue behaviour anyway. So the band is generous, matching
+//     checkForPointerHit's own reach (x +/-1, y -3..+2 -- it also scans two
+//     cells ABOVE a hit object for someone standing behind it, :25313).
+//   - objects: a false positive means a genuine bare-ground click no longer
+//     clears the queue. So this one stays tight: the cell and the two below
+//     it, which is the sprite overhang that matters.
+
+// YummyLife: is a visible player standing on, or near, this click cell?
+bool LivingLifePage::hetuwPlayerNearClickCell( int inCellX, int inCellY ) {
 	for( int i=0; i<gameObjects.size(); i++ ) {
 		LiveObject *o = gameObjects.getElement( i );
 
 		if( o == NULL || o->outOfRange || o->hide ) continue;
 
-		if( lrint( o->currentPos.x ) == inCellX &&
-			lrint( o->currentPos.y ) == inCellY ) {
+		int oX = lrint( o->currentPos.x );
+		int oY = lrint( o->currentPos.y );
+
+		if( oX >= inCellX - 1 && oX <= inCellX + 1 &&
+			oY >= inCellY - 3 && oY <= inCellY + 2 ) {
 			return true;
+			}
+		}
+	return false;
+	}
+
+// YummyLife: does this click cell, or one of the two below it, hold an
+// object? Answers "this click was not on bare ground".
+bool LivingLifePage::hetuwObjectNearClickCell( int inCellX, int inCellY ) {
+	for( int dy=0; dy<=2; dy++ ) {
+		int mapX = inCellX - mMapOffsetX + mMapD / 2;
+		int mapY = ( inCellY - dy ) - mMapOffsetY + mMapD / 2;
+
+		if( mapY >= 0 && mapY < mMapD &&
+			mapX >= 0 && mapX < mMapD ) {
+
+			if( mMap[ mapY * mMapD + mapX ] > 0 ) return true;
 			}
 		}
 	return false;
@@ -23998,16 +24042,23 @@ void LivingLifePage::step() {
         while( YummyLife::ActionQueue::frontEntry( &qX, &qY, &qMod, &qActor,
                                                    &qTX, &qTY, &qIsMove ) ) {
 
+            if( ourLiveObject->holdingID != qActor ) {
+                // we swapped tools; this click no longer means what we meant.
+                //
+                // Checked for EVERY entry, moves included. qIsMove is a
+                // widened guess made against the cell the click rounded to,
+                // not the cell pointerDown will resolve (see the capture
+                // site), so a "move" entry can be a misclassified action
+                // click. Nothing may reach replay having passed no check at
+                // all -- and this one needs no cell to be correct.
+                YummyLife::ActionQueue::popFront();
+                continue;
+                }
+
             if( ! qIsMove ) {
                 // action entries only: a queued move has no target to check
 
-                if( ourLiveObject->holdingID != qActor ) {
-                    // we swapped tools; this click no longer means what we meant
-                    YummyLife::ActionQueue::popFront();
-                    continue;
-                    }
-
-                if( hetuwPlayerAtCell( qTX, qTY ) ) {
+                if( hetuwPlayerNearClickCell( qTX, qTY ) ) {
                     // mirrors the capture-side check: mMap holds objects,
                     // not people, so a player who walked onto this cell
                     // during the ack window would otherwise replay as a
@@ -24016,16 +24067,7 @@ void LivingLifePage::step() {
                     continue;
                     }
 
-                int mapX = qTX - mMapOffsetX + mMapD / 2;
-                int mapY = qTY - mMapOffsetY + mMapD / 2;
-
-                int targetID = 0;
-                if( mapY >= 0 && mapY < mMapD &&
-                    mapX >= 0 && mapX < mMapD ) {
-                    targetID = mMap[ mapY * mMapD + mapX ];
-                    }
-
-                if( targetID <= 0 ) {
+                if( ! hetuwObjectNearClickCell( qTX, qTY ) ) {
                     // The only job of this check is to stop a vanished
                     // target from silently replaying as a WALK onto that
                     // tile. It is deliberately NOT a check that some
@@ -25882,10 +25924,15 @@ void LivingLifePage::pointerDown( float inX, float inY ) {
     // never fire once the action has been acknowledged.
     //
     // Synthetic clicks (road auto-run, hetuwClickMove) are the mod's own,
-    // not the player's intent, so they are never queued. Clicks on a
-    // player are never queued either: the predicate checks mMap, which
-    // holds objects and not people, so such an entry would have no
-    // validity check at all.
+    // not the player's intent, so they are never queued. Clicks on or near
+    // a player are never queued either: nothing downstream re-validates a
+    // click that resolves onto a person, and one of those paths sends KILL
+    // directly, outside the pending gate.
+    //
+    // Both tests here are WIDENED, not exact -- queueCellX/Y is the cell
+    // this click rounds to, which is not the cell pointerDown will resolve
+    // and act on. See hetuwPlayerNearClickCell for why, and why the queue
+    // cannot just call checkForPointerHit to find out.
     char queueClickEligible = false;
     char queueClickIsMove = false;
     int queueCellX = 0;
@@ -25899,19 +25946,11 @@ void LivingLifePage::pointerDown( float inX, float inY ) {
         queueCellX = lrintf( inX / CELL_D );
         queueCellY = lrintf( inY / CELL_D );
 
-        if( ! hetuwPlayerAtCell( queueCellX, queueCellY ) ) {
+        if( ! hetuwPlayerNearClickCell( queueCellX, queueCellY ) ) {
             queueClickEligible = true;
 
-            int mapX = queueCellX - mMapOffsetX + mMapD / 2;
-            int mapY = queueCellY - mMapOffsetY + mMapD / 2;
-
-            int targetID = 0;
-            if( mapY >= 0 && mapY < mMapD &&
-                mapX >= 0 && mapX < mMapD ) {
-                targetID = mMap[ mapY * mMapD + mapX ];
-                }
-
-            queueClickIsMove = ( targetID <= 0 );
+            queueClickIsMove =
+                ! hetuwObjectNearClickCell( queueCellX, queueCellY );
 
             if( queueClickIsMove ) {
                 YummyLife::ActionQueue::clear();
@@ -26777,7 +26816,6 @@ void LivingLifePage::pointerDown( float inX, float inY ) {
     
     // for USE actions that specify a slot number
     int useExtraIParam = -1;
-
 
     if( !killMode &&
         destID == 0 && !modClick && !tryingToPickUpBaby && !useOnBabyLater && 

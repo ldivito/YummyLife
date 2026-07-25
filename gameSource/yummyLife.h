@@ -171,8 +171,11 @@ class YummyLife {
                 static void newLife();
         };
 
-        // Queued mouse-driven actions, drained into the client's one-slot
-        // pending action. Never talks to the server.
+        // Queued mouse CLICKS, captured when the client would otherwise
+        // discard them (an action is already awaiting server ack) and
+        // replayed through pointerDown once it lands. Stores clicks, not
+        // actions: what the click MEANS is re-derived against the current
+        // map at replay time. Never talks to the server.
         class ActionQueue {
             struct Entry {
                 double time;      // enqueue time, for the staleness cap

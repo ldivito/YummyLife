@@ -131,6 +131,19 @@ the player's attention. Three events:
   carried: green <20 s, yellow 20–40 s, red beyond. Per-baby map cleared on
   rebirth and when the child turns 5.
 
+## Batch 5: chat log completion + action queue
+
+- **Chat scrollback and file logging** — the chat log is unbounded and
+  scrollable, and speech and pings are written to `yumlog.txt` under `log_chat`.
+- **Player action queue** (`enable_action_queue`, `action_queue_max_items`,
+  `action_queue_max_age`, `key_clear_action_queue` = `,`) — clicks that the
+  client would discard while an action awaits server ack are snapshotted and
+  replayed through `pointerDown` once it lands, so rapid same-tool repeats
+  (chopping, hoeing) stop being thrown away. It never sends to the server, so
+  pacing and the timeout ladder are unchanged. A pip row under the player shows
+  queue depth once 2+ are held. Full design in
+  `2026-07-25-action-queue-design.md`.
+
 ## Testing
 
 No unit-test harness exists for client HUD code; verification is a clean
