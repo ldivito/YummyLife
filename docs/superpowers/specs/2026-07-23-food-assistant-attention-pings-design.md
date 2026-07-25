@@ -80,9 +80,12 @@ the player's attention. Three events:
 - **Temperature readout** (`show_temperature_readout`) — `NN% LABEL`
   (FREEZING/COLD/PERFECT/HOT/BURNING, colored) centered one line above the
   vanilla temp meter.
-- **Chat scrollback** (`key_show_chatlog`, default `I`) — last 14 of up to 60
+- **Chat scrollback** (`key_show_chatlog`, default `I`) — last 16 of up to 60
   speech lines, fed from the PS handler (self lines stripped of `*map`
-  metadata), first-name prefixes, cleared on rebirth.
+  metadata), first-name prefixes, cleared on rebirth. Extended 2026-07-25 to
+  carry ping history: speech that mentions us is highlighted in place, and
+  non-speech pings become age-stamped `!` event lines coloured to match their
+  flash. See `2026-07-25-ping-history-chat-log-design.md`.
 - **Container peek** (`show_container_peek`) — hovering a tile whose container
   has contents lists aggregated counts next to the cursor (top-level +
   sub-contained, via new `LivingLifePage::hetuwGetContained`); capped at 10
