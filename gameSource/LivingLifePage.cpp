@@ -25760,49 +25760,58 @@ void LivingLifePage::pointerDown( float inX, float inY ) {
         return;
         }
 
+    // YummyLife: a click on bare ground abandons whatever was queued. This
+    // must run for every qualifying click, not only those during the pending
+    // window -- the block below returns, so a clear placed inside it would
+    // never fire once the action has been acknowledged.
+    //
+    // Synthetic clicks (road auto-run, hetuwClickMove) are the mod's own,
+    // not the player's intent, so they are never queued. Clicks on a
+    // player are never queued either: the predicate checks mMap, which
+    // holds objects and not people, so such an entry would have no
+    // validity check at all.
+    char queueClickEligible = false;
+    char queueClickIsMove = false;
+    int queueCellX = 0;
+    int queueCellY = 0;
+
+    if( YummyLife::ActionQueue::bEnabled &&
+        ! mReplayingQueuedClick &&
+        ! isAutoClick &&
+        ! mForceGroundClick ) {
+
+        queueCellX = lrintf( inX / CELL_D );
+        queueCellY = lrintf( inY / CELL_D );
+
+        if( ! hetuwPlayerAtCell( queueCellX, queueCellY ) ) {
+            queueClickEligible = true;
+
+            int mapX = queueCellX - mMapOffsetX + mMapD / 2;
+            int mapY = queueCellY - mMapOffsetY + mMapD / 2;
+
+            int targetID = 0;
+            if( mapY >= 0 && mapY < mMapD &&
+                mapX >= 0 && mapX < mMapD ) {
+                targetID = mMap[ mapY * mMapD + mapX ];
+                }
+
+            queueClickIsMove = ( targetID <= 0 );
+
+            if( queueClickIsMove ) {
+                YummyLife::ActionQueue::clear();
+                }
+            }
+        }
+
     if( playerActionPending ) {
 
-        // YummyLife: the client is about to throw this click away. Queue it
-        // and replay it once the pending action is acknowledged.
-        //
-        // Synthetic clicks (road auto-run, hetuwClickMove) are the mod's own,
-        // not the player's intent, so they are never queued. Clicks on a
-        // player are never queued either: the predicate checks mMap, which
-        // holds objects and not people, so such an entry would have no
-        // validity check at all.
-        if( YummyLife::ActionQueue::bEnabled &&
-            ! mReplayingQueuedClick &&
-            ! isAutoClick &&
-            ! mForceGroundClick ) {
+        if( queueClickEligible ) {
+            LiveObject *us = getOurLiveObject();
 
-            int cellX = lrintf( inX / CELL_D );
-            int cellY = lrintf( inY / CELL_D );
-
-            if( ! hetuwPlayerAtCell( cellX, cellY ) ) {
-
-                int mapX = cellX - mMapOffsetX + mMapD / 2;
-                int mapY = cellY - mMapOffsetY + mMapD / 2;
-
-                int targetID = 0;
-                if( mapY >= 0 && mapY < mMapD &&
-                    mapX >= 0 && mapX < mMapD ) {
-                    targetID = mMap[ mapY * mMapD + mapX ];
-                    }
-
-                char isMove = ( targetID <= 0 );
-
-                if( isMove ) {
-                    // clicking bare ground means abandoning what was queued
-                    YummyLife::ActionQueue::clear();
-                    }
-
-                LiveObject *us = getOurLiveObject();
-
-                YummyLife::ActionQueue::enqueue(
-                    inX, inY, modClick,
-                    us != NULL ? us->holdingID : 0,
-                    cellX, cellY, isMove );
-                }
+            YummyLife::ActionQueue::enqueue(
+                inX, inY, modClick,
+                us != NULL ? us->holdingID : 0,
+                queueCellX, queueCellY, queueClickIsMove );
             }
 
         printf( "Skipping click, action pending\n" );
