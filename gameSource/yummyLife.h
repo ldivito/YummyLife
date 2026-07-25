@@ -152,6 +152,7 @@ class YummyLife {
             };
             static std::vector<Entry> entries;
             static bool lastAddAppended;
+            static int scrollPos;   // -1 = stuck to bottom; >= 0 = index of top visible line
 
             public:
                 static bool bShow;
@@ -160,6 +161,11 @@ class YummyLife {
                 static void addEvent(const char* text, float r, float g, float b);
                 // promote the entry add() just appended to a mention
                 static void markLastAsMention();
+                // wheel scrolling while the panel is open; dir +1 = up (back
+                // in time), -1 = down
+                static void scroll(int dir);
+                // snap back to the newest lines
+                static void resetScroll();
                 static void draw();     // call from livingLifeDraw when bShow
                 static void newLife();
         };

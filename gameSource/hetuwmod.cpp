@@ -1617,6 +1617,11 @@ void HetuwMod::stepHttpRequests() {
 void HetuwMod::onScroll(int dir) {
 	if (Phex::onScroll(dir)) return;
 
+	if (YummyLife::ChatLog::bShow) {
+		YummyLife::ChatLog::scroll(dir);
+		return;
+	}
+
 	if (dir == -1)
 		zoomIncrease();
 	else
@@ -3798,6 +3803,7 @@ bool HetuwMod::livingLifeKeyDown(unsigned char inASCII) {
 	}
 	if (!commandKey && isCharKey(inASCII, charKey_ShowChatLog)) {
 		YummyLife::ChatLog::bShow = !YummyLife::ChatLog::bShow;
+		if (YummyLife::ChatLog::bShow) YummyLife::ChatLog::resetScroll();
 		return true;
 	}
 	if (!commandKey && isCharKey(inASCII, charKey_ShowKinTree)) {

@@ -197,9 +197,13 @@ void YummyLife::takingScreenshot() {
 // YummyLife::ChatLog — scrollback of recent nearby speech
 // ---------------------------------------------------------------------------
 
+// visible lines in the panel; shared by draw() and scroll()
+static const int chatLogMaxLines = 16;
+
 std::vector<YummyLife::ChatLog::Entry> YummyLife::ChatLog::entries;
 bool YummyLife::ChatLog::bShow = false;
 bool YummyLife::ChatLog::lastAddAppended = false;
+int YummyLife::ChatLog::scrollPos = -1;
 
 void YummyLife::ChatLog::add(const char* speakerName, const char* text, bool isSelf) {
     lastAddAppended = false;
@@ -226,7 +230,6 @@ void YummyLife::ChatLog::add(const char* speakerName, const char* text, bool isS
 
     entries.push_back(e);
     lastAddAppended = true;
-    if (entries.size() > 60) entries.erase(entries.begin());
 }
 
 void YummyLife::ChatLog::addEvent(const char* text, float r, float g, float b) {
@@ -242,7 +245,6 @@ void YummyLife::ChatLog::addEvent(const char* text, float r, float g, float b) {
     e.color[2] = b;
 
     entries.push_back(e);
-    if (entries.size() > 60) entries.erase(entries.begin());
     // an event is never a mention target
     lastAddAppended = false;
 }
@@ -250,6 +252,27 @@ void YummyLife::ChatLog::addEvent(const char* text, float r, float g, float b) {
 void YummyLife::ChatLog::markLastAsMention() {
     if (!lastAddAppended || entries.empty()) return;
     entries.back().kind = Entry::MENTION;
+}
+
+void YummyLife::ChatLog::scroll(int dir) {
+    int size = (int)entries.size();
+    if (size <= chatLogMaxLines) return;    // nothing to scroll
+
+    if (dir > 0) {
+        // wheel up = back in time
+        if (scrollPos < 0) scrollPos = size - chatLogMaxLines;
+        scrollPos--;
+        if (scrollPos < 0) scrollPos = 0;
+    } else {
+        // wheel down = forward in time
+        if (scrollPos < 0) return;          // already at the bottom
+        scrollPos++;
+        if (scrollPos + chatLogMaxLines >= size) scrollPos = -1;   // re-stick
+    }
+}
+
+void YummyLife::ChatLog::resetScroll() {
+    scrollPos = -1;
 }
 
 void YummyLife::ChatLog::draw() {
@@ -263,14 +286,27 @@ void YummyLife::ChatLog::draw() {
     drawPos.x -= HetuwMod::viewWidth/2 - 40*HetuwMod::guiScale;
     drawPos.y += HetuwMod::viewHeight/2 - 300*HetuwMod::guiScale;
 
-    drawPos = HetuwMod::drawLeftTextWithBckgr(drawPos, "CHAT LOG", 1, 1, 0.4);
     if (entries.empty()) {
+        drawPos = HetuwMod::drawLeftTextWithBckgr(drawPos, "CHAT LOG", 1, 1, 0.4);
         HetuwMod::drawLeftTextWithBckgr(drawPos, "(NOTHING SAID YET)", 0.7, 0.7, 0.7);
     } else {
-        const unsigned maxLines = 16;
-        unsigned start = entries.size() > maxLines ? entries.size() - maxLines : 0;
+        int size = (int)entries.size();
+        // clamp defensively: a stale scrollPos must never index out of range
+        int start = scrollPos;
+        if (start < 0 || start > size - chatLogMaxLines) {
+            start = size > chatLogMaxLines ? size - chatLogMaxLines : 0;
+        }
+        if (start < 0) start = 0;
+        int end = start + chatLogMaxLines;
+        if (end > size) end = size;
+
+        char header[64];
+        snprintf(header, sizeof(header), "CHAT LOG [%d-%d of %d]",
+                start + 1, end, size);
+        drawPos = HetuwMod::drawLeftTextWithBckgr(drawPos, header, 1, 1, 0.4);
+
         char line[128];
-        for (unsigned i=start; i<entries.size(); i++) {
+        for (int i=start; i<end; i++) {
             const Entry &e = entries[i];
             if (e.kind == Entry::EVENT) {
                 snprintf(line, sizeof(line), "! %d %s", e.age, e.text.c_str());
@@ -296,6 +332,7 @@ void YummyLife::ChatLog::draw() {
 void YummyLife::ChatLog::newLife() {
     entries.clear();
     lastAddAppended = false;
+    scrollPos = -1;
 }
 
 
