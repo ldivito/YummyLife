@@ -1,234 +1,315 @@
 # Player action queue — design
 
 Date: 2026-07-25
-Status: approved, not yet implemented
+Status: **revision 2**, approved, not yet implemented
 
-Implements the design sketched by YumLife's maintainer in
+Implements the idea sketched by YumLife's maintainer in
 [selb/YumLife#49, "Player action queueing"](https://github.com/selb/YumLife/issues/49),
 adapted to this fork and narrowed to mouse-driven actions.
 
+## Revision history — why revision 1 failed
+
+Revision 1 queued *protocol messages*, capturing them at the click site in
+`pointerDown` when the pending-action slot was occupied. It was implemented in
+full on branch `action-queue` and **did not work at all**: the enqueue branch was
+unreachable. Two independent causes, both verified in source:
+
+1. **`LivingLifePage.cpp:25791`** — `pointerDown` returns early whenever
+   `playerActionPending` is set. That flag is raised the moment an action is
+   sent and cleared only on server acknowledgment, so during precisely the window
+   the feature existed to capture, clicks never reached the capture site ~1,400
+   lines downstream.
+2. **`LivingLifePage.cpp:26376`** — the pending slot is cleared unconditionally,
+   at function-body depth, *before* the capture site. So the capture guard's
+   `nextActionMessageToSend != NULL` was always false, and its second disjunct
+   `ActionQueue::size() > 0` could never bootstrap.
+
+The root error was in this document, not the implementation: it modelled the
+client's "busy" state as *the pending slot being occupied*, when the real busy
+state is `playerActionPending`. The slot is freed the instant a message is sent,
+so it is non-NULL only while walking to the target or during the 0.166s pacing
+delay — never while awaiting the acknowledgment, which is the dominant busy state.
+
+Revision 2 captures at the point where the client actually discards the click.
+
 ## Problem
 
-The client holds exactly **one** pending action. `nextActionMessageToSend`
-(`LivingLifePage.cpp:3006`) is a single slot: an action is written to it, held
-until the player has stopped moving and is adjacent to the target, then sent.
-A second click while an action is in flight either overwrites the first or is
-discarded.
+While an action is awaiting server acknowledgment, `pointerDown` discards every
+click (`:25791`, `printf( "Skipping click, action pending\n" )`). Multi-step work
+— crafting, chopping, hoeing — therefore has to be hand-timed against network
+round-trips, and clicks that arrive early are lost silently. Movement clicks are
+discarded in that window too, so the player cannot even begin walking.
 
-The consequence is that multi-step work — crafting, chopping, hoeing — has to be
-hand-timed against network round-trips. Every click must land after the previous
-one resolves, and clicks that arrive early are silently lost.
-
-The mod's current mitigation is `reduce_delay`, which shortens the inter-action
-delay by up to 50% and carries the config comment *"Higher values may cause
-server disconnects."* That trades responsiveness for protocol risk. A queue gets
-most of the same responsiveness without touching the rate limit at all.
-
-Selb states the goal directly: *"Rather than (ab)using `nextActionMessageToSend`
-as a single-action queue, let's make an actual action queue."*
+The mod's existing mitigation is `reduce_delay`, which shortens the inter-action
+delay by up to 50% and warns *"Higher values may cause server disconnects."* That
+trades responsiveness for protocol risk. A queue gets the responsiveness without
+touching the rate limit.
 
 ## What already exists
 
-This is the load-bearing fact of the design, and it decides how risky the
-feature is.
+**The client owns the whole single-action lifecycle.** A one-slot pending action
+(`:3006`), a send gate requiring the player to have stopped moving and be
+grid-adjacent (`:23921`), 0.166s pacing scaled by `HetuwMod::delayReduction`
+(`:23961-23981`), the `playerActionPending` flag, and a timeout ladder
+(`:15120-15205`: 5s → `PING`; 10s with `PONG` → declare a bug and resync; 5s with
+no server traffic for 10s → connection broken). **None of this is rebuilt.**
 
-The client already implements the complete single-action lifecycle:
+**Synthetic click replay is an established pattern in this codebase.** The road
+auto-run at `:23820` already calls `pointerDown` from `step()` with world
+coordinates:
 
-| Mechanism | Location | What it does |
-|---|---|---|
-| Pending slot | `LivingLifePage.cpp:3006` | holds one action message |
-| Send gate | `:23921` | fires only once stopped moving *and* grid-adjacent to the target (or explicitly flagged not-adjacent) |
-| Pacing | `:23961-23981` | hard `delay = 0.166s`, scaled by `HetuwMod::delayReduction`; also requires `!inMotion` and client position == server position |
-| In-flight flag | `:23937` sets, `:20007`/`:20018`/`:20507`/`:21160` clear | tracks server acknowledgment |
-| Timeout ladder | `:15120-15205` | 5s → send `PING`; 10s with `PONG` back → declare a real bug, file a report, clear state, resync position; 5s with no server traffic for 10s → declare the connection broken |
+```cpp
+mForceGroundClick = true;
+isAutoClick = true;
+pointerDown( nextStep.x * CELL_D, nextStep.y * CELL_D );
+isAutoClick = false;
+pointerUp( nextStep.x * CELL_D, nextStep.y * CELL_D );
+mForceGroundClick = false;
+```
 
-**The queue therefore never speaks to the server.** It only decides what to hand
-to a slot that already exists, and every action still passes through the same
-gate, the same in-flight flag, and the same timeout ladder as today. Acknowledgment
-and failure recovery are not part of this work — they are already written and
-shipping.
+`hetuwClickMove` (`:25646`) does the same and additionally saves and restores
+`lastMouseX`/`lastMouseY` around the call. `mForceGroundClick` already suppresses
+the minitech and HetuwMod mouse handlers at the top of `pointerDown`
+(`:25736`, `:25740`); `isAutoClick` exists specifically to stop Phex re-consuming
+a synthetic click.
 
-Rate limiting is likewise inherited: the 0.166s pacing sits *below* where the
-queue drains, so the queue cannot outrun it.
+**Click coordinates are absolute world units.** `clickDestX = lrintf( inX / CELL_D )`
+(`:24796`) applies no camera offset, so a snapshotted click still targets the
+same tile after the view has moved. This is what makes replay viable.
+
+**`modClick` is computed before the discard point.** `:25766-25770` derives it
+from `mEKeyDown && mEKeyEnabled` or `isLastMouseButtonRight() && !mForceGroundClick`,
+above the early return at `:25791`. It is therefore available to snapshot — but
+it is derived from *live* input state, so a replay must be fed the stored value
+rather than recomputing it, or a queued right-click replays as a left-click.
 
 ## Decisions
 
-1. **Mouse clicks only.** World clicks (use / pick up / drop against a target
-   cell) feed the queue. Keyboard actions — `key_eat`, `key_baby`,
-   `key_backpack`, `key_pocket` — continue to fire immediately. Smallest input
-   surface, one predicate family, and it covers the crafting and fieldwork cases
-   that motivate the feature.
-2. **Transition-valid predicate**, not identity matching. See below.
-3. **Two escapes:** a plain movement click clears the queue, and a dedicated key
-   clears it in place.
-4. **Default on.** The queue is inert unless the player clicks faster than the
-   server answers; with zero or one action in flight it changes nothing.
-5. **Player-targeted actions are never queued** — see Exclusions.
+1. **Queue clicks, not messages.** A queue entry is a snapshot of a click. Replay
+   re-runs `pointerDown`, which re-derives the action, the target, the slot index
+   and the adjacency flags against the world as it is at replay time.
+2. **Capture at `:25791`**, the line that currently discards the click.
+3. **All clicks are captured, but a click on an empty cell clears the queue
+   first**, then queues the move. This preserves "click away to abandon" and
+   makes movement responsive during the pending window.
+4. **The predicate is retained** and evaluated immediately before replay.
+5. **One replay per acknowledgment**, which falls out of the code rather than
+   being chosen: `pointerDown` early-returns while `playerActionPending`, so a
+   replay can only land once the previous action resolves.
+6. **Player-targeted actions are still never queued.** `BABY ` and `UBABY `.
 
 ## Architecture
 
-`YummyLife::ActionQueue`, declared in `yummyLife.h` and defined in
-`yummyLife.cpp`, following the convention that newer subsystems live there
-(`Pings`, `ChatLog`).
-
-Two touch points in `LivingLifePage.cpp`:
-
-- **Capture** — a world click that would have written the pending slot enqueues
-  instead.
-- **Drain** — immediately before the existing pending-action check at `:23921`:
-  expire stale entries, discard entries whose predicate now fails, then pop one
-  into `nextActionMessageToSend`.
+`YummyLife::ActionQueue` in `yummyLife.{h,cpp}`. Two touch points in
+`LivingLifePage.cpp`: capture at `:25791`, replay from `step()`.
 
 ### Entry
 
 ```cpp
 struct Entry {
-    double      time;        // enqueue time, for the staleness cap
-    std::string message;     // protocol string, e.g. "USE 412 -89"
-    int         targetX;     // absolute world coords
-    int         targetY;
-    int         actorID;     // object held at enqueue time
+    double time;        // enqueue time, for the staleness cap
+    float  clickX;      // absolute world units, as passed to pointerDown
+    float  clickY;
+    char   modClick;    // snapshotted; must not be recomputed at replay
+    int    actorID;     // object held when the click was made
+    int    targetX;     // derived cell, for the predicate only
+    int    targetY;
 };
 ```
 
-### Predicate — two conditions
+No protocol message is stored. Revision 1's `message` field and the
+build-the-string-at-capture path are gone.
 
-At drain time an entry survives only if **both** hold:
+### Capture
 
-1. The currently-held object ID still equals `actorID`.
-2. `getTrans(heldID, currentTargetID)` returns non-null
-   (`transitionBank.h:108`; `LivingLifePage.cpp` already includes the header).
+At `:25791`, replacing the bare `return`:
 
-Condition 2 is what makes the feature work at all. The intuitive predicate —
-"discard unless the target cell still holds the object I clicked" — breaks the
-headline use case, because multi-stage work *changes the target every hit*:
-tree → trunk → stump. Under identity matching, the first chop succeeds and every
-queued repeat is discarded as stale. Asking instead "does my held item still have
-a valid interaction with whatever is there now?" keeps the repeats and discards
-only when the object is gone or replaced by something unrelated.
+- If the queue is disabled, return as today.
+- Read the target cell from `mMap` using the same world-to-map arithmetic used
+  elsewhere in the file (`mapX = worldX - mMapOffsetX + mMapD / 2`).
+- If that cell is empty, call `ActionQueue::clear()` first — the player is
+  walking away from whatever they had queued.
+- Enqueue the snapshot, then return.
 
-Condition 1 exists because the protocol message does not name the tool — the
-server applies whatever is in the player's hand. Queue "use axe on tree", swap to
-a bowl mid-drain, and without this check the bowl is applied instead.
+**Player-targeted exclusion needs a different mechanism than revision 1 used.**
+There is no protocol string to `strncmp` against here — none has been built yet —
+and `pointerDown`'s own hit detection (`p.hitPlayer`, `hitSlotIndex`, …) happens
+*below* the capture point, so it is not available either.
 
-### Limits
+It is therefore applied by scanning for a player at the clicked cell: iterate
+`gameObjects`, skipping any with `outOfRange` or `hide` set (the same filter
+`hetuwmod.cpp:3147` and `:5975` already use), and compare each one's rounded
+`currentPos` against the clicked cell. If a player occupies it, do not queue.
 
-- **Age:** 3 seconds since the oldest entry.
-- **Count:** 8 entries.
+This exclusion is still wanted under click-replay even though the original
+rationale has weakened. Revision 1 excluded `BABY `/`UBABY ` because faster
+juggling annoys real players and can desync; replay fires at most one action per
+acknowledgment, so it is no faster than ordinary clicking. The reason it remains
+is different and stronger: **players move, and the predicate cannot see them.**
+`getTrans` is checked against `mMap`, which holds objects, not people — so a
+queued click on a person has no validity check at all, and would replay against
+whatever occupies that cell when its turn comes.
 
-Both are Selb's initial guesses and both are configurable. They do different
-jobs: the age cap stops lag from banking a long tail of stale intentions; the
-count cap stops a backlog from making the player unresponsive while it drains.
+### Replay
 
-### Cancellation
+From `step()`, when `! playerActionPending && nextActionMessageToSend == NULL`:
 
-- A plain movement click clears the queue — the player has visibly changed their
-  mind, and this also covers panic movement (fleeing an animal).
-- `key_clear_action_queue`, default `,`, clears in place without moving.
+1. Expire entries older than the configured age.
+2. Discard entries from the head whose predicate fails.
+3. Replay the head entry, following the established pattern:
 
-`,` rather than a letter because **every letter a–z is already bound** in this
-mod; that is why the kin tree uses `.` and Phex uses `#`. `,` is free and sits
-beside the kin-tree key.
+```cpp
+    float savedX = lastMouseX;
+    float savedY = lastMouseY;
+    mReplayingQueuedClick = true;
+    mReplayModClick = e.modClick;
+    pointerDown( e.clickX, e.clickY );
+    pointerUp( e.clickX, e.clickY );
+    mReplayingQueuedClick = false;
+    lastMouseX = savedX;
+    lastMouseY = savedY;
+```
 
-### Visualization
+4. Pop the entry only after the replay returns.
 
-Shown only at 2+ queued entries, as a short row of pips near the player rather
-than a text panel — it must be readable without taking the eyes off the work.
-Scales with `HetuwMod::getQolTextScale()` like the other overlays. Selb suggests
-"something like a stamina bar"; pips are the same idea at a smaller footprint.
+`mReplayingQueuedClick` joins `mForceGroundClick` in the guards at `:25736` and
+`:25740` so the minitech and HetuwMod handlers do not re-consume a click they
+already declined, and is checked at `:25766` so `modClick` comes from the
+snapshot. Unlike `mForceGroundClick` it must **not** force a ground click — the
+whole point is to replay an action against an object.
 
-### Config
+The replay must also not re-enter the capture path: `pointerDown` reaching
+`:25791` while `mReplayingQueuedClick` is set should return without enqueueing.
+In practice `playerActionPending` is false at replay time so the branch is not
+reached, but the guard makes that independent of timing.
+
+### Predicate
+
+Evaluated immediately before replay, against the map as it is at that moment:
+
+1. The currently-held object ID still equals the entry's `actorID`.
+2. `getTrans(heldID, currentTargetID)` is non-null (`transitionBank.h:108`).
+
+Both are required. Without the predicate a queued chop whose target has since
+vanished would replay as a click on empty ground — which is a *walk to that tile*,
+not a discard.
+
+The predicate must not be identity matching, and must not additionally require
+the transition to still produce the originally-expected result. Multi-stage work
+changes the target every hit (tree → trunk → stump), so any test anchored to a
+specific object identity discards every repeat. Revision 1 documented this and it
+remains correct; the change in revision 2 is only that the check now runs
+**after** the acknowledgment, against a current map, which is what it always
+claimed to do.
+
+## Cancellation
+
+- **Click an empty cell** — clears the queue at capture time (decision 3).
+- **`key_clear_action_queue`, default `,`** — clears in place. `,` rather than a
+  letter because every letter a–z is already bound; this is why the kin tree uses
+  `.` and Phex uses `#`.
+- **Per-life reset** — `ActionQueue::clear()` from `HetuwMod::initOnBirth()`,
+  alongside the existing `ChatLog::newLife()` and `Pings::newLife()`.
+- **Auto-generated clicks must not clear the queue.** The road auto-run
+  (`:23820`), `hetuwClickMove` (`:25646`) and the continuous-movement auto-clicks
+  set `mForceGroundClick`/`isAutoClick` and produce empty-cell clicks. Without a
+  guard these would wipe a queue the player never asked to abandon, so the
+  empty-cell clear must skip when either flag is set.
+
+## Display
+
+A pip row near the player, shown only at 2+ queued entries, using
+`drawRect(doublePair inCenter, double inHorizontalRadius, double inVerticalRadius)`
+(`minorGems/game/drawUtils.h:16` — **radii, not width and height**). Scales with
+`HetuwMod::getQolTextScale()`. Carried over unchanged from revision 1.
+
+## Config
 
 | Key | Default | Meaning |
 |---|---|---|
 | `enable_action_queue` | `1` | master switch |
-| `action_queue_max_items` | `8` | count cap |
-| `action_queue_max_age` | `3` | seconds since oldest entry |
-| `key_clear_action_queue` | `,` | clear in place |
+| `action_queue_max_items` | `8` | count cap; `<= 0` means unlimited |
+| `action_queue_max_age` | `3` | seconds since oldest entry; `<= 0` effectively disables the queue |
 
-Registered in the `initSettings` YummyLife block in `hetuwmod.cpp`.
+Plus `key_clear_action_queue` (default `,`) beside the other `key_*` settings.
+The two sentinel meanings are opposite for the same value and must be stated in
+the generated config comments — the generated file is the only documentation a
+player sees.
 
-## Integration risk: the mod is already a second writer
+## What revision 2 fixes from revision 1's review
 
-`LivingLifePage::hetuwSetNextActionMessage(msg, x, y)` (`:3053`) is a
-**mod-added** injector that writes the pending slot directly and sets
-`playerActionTargetNotAdjacent = true`. It is how features such as auto-road-run
-act on remote targets, and `stopAutoRoadRun` is consulted near the send gate at
-`:23627`.
+| Revision 1 finding | Status |
+|---|---|
+| Enqueue branch unreachable (Critical) | resolved — capture moves to the actual discard point |
+| Stale `playerActionTargetNotAdjacent` could send an action from out of range | resolved — `pointerDown` sets it per click |
+| Predicate read a pre-action map, so it approximated identity matching | resolved — replay is post-acknowledgment |
+| Container slot index baked into the message and never revalidated | resolved — `pointerDown` re-derives `hitSlotIndex` |
+| Keyboard injectors could clobber a staged-but-unsent entry | reduced — an entry becomes a real click with the same exposure as any click |
+| Auto-generated clicks wiped the queue | addressed by the auto-click guard above |
 
-So the pending slot already has a writer other than the click path. A queue that
-assumes sole ownership will fight those features.
+## Retained from the abandoned branch
 
-**Resolution:** the drain step yields when the slot is already occupied rather
-than overwriting it. This is the correct behaviour regardless — an action already
-staged has passed its own checks — and it makes the queue cooperative with any
-current or future injector.
+`LivingLifePage::hetuwStageAction` (commit `7a167582`) is clean, reviewed, and
+independently useful. The replay path does not need it, but nothing is gained by
+reverting it.
 
-## Exclusions
+## Out of scope
 
-- **Player-targeted actions, `BABY ` pickups above all.** The pacing code at
-  `:23964` deliberately does *not* apply delay reduction to `BABY ` messages,
-  with a comment that juggling babies faster annoys real players and can cause a
-  client-side desync. Queueing them pushes in exactly the direction that comment
-  warns against.
 - Keyboard-initiated actions.
 - Auto-repeat, macro recording, or any action the player did not click.
 - Pathfinding to remote targets.
-
-## Files touched
-
-| File | Change |
-|---|---|
-| `gameSource/yummyLife.h` | declare `YummyLife::ActionQueue` |
-| `gameSource/yummyLife.cpp` | queue storage, enqueue, drain, predicate, draw |
-| `gameSource/LivingLifePage.cpp` | capture at the click path; drain before `:23921`; clear on movement click |
-| `gameSource/hetuwmod.cpp` | four config registrations; clear-key handling |
+- Queueing while dead, in vog mode, or before the first server messages arrive —
+  `pointerDown` returns above the capture point in all three cases.
 
 ## Risks
 
-**Predicate precision — accepted, with the tighter alternative rejected.**
-`getTrans` reports that *a* transition exists, not that it is the one intended.
-A tool with two valid interactions against the same target could perform the
-wrong one.
+**Replaying a 1,400-line function.** `pointerDown` has many side effects. The
+mitigation is that the codebase already does this from `step()` in two places, and
+the guards that make it safe (`mForceGroundClick`, `isAutoClick`) already exist.
+The new flag follows the same shape. The risk is real but bounded and precedented.
 
-The obvious tightening — record the expected result ID at enqueue and require the
-transition still produce it — was considered and **rejected**, because it fails
-the same way identity matching does. Queue three chops against a tree: all three
-are enqueued while the cell still holds `tree`, so all three record the expected
-result `trunk`. By the time entry 2 drains, the cell holds `trunk` and
-`getTrans(axe, trunk)` produces `stump` — which does not match the recorded
-expectation, so entry 2 is discarded. The stricter predicate reintroduces exactly
-the multi-stage failure that condition 2 exists to avoid.
+**Re-entrancy.** Replay calls `pointerDown` from `step()`. Nothing in the replay
+path may itself trigger a replay. The `mReplayingQueuedClick` guard at the capture
+point covers this.
 
-Conditions 1 and 2 as specified are therefore final. The residual imprecision —
-a tool with two valid interactions on one target — is accepted, and is bounded by
-the fact that the player clicked that target with that tool moments earlier.
+**A queued click means something different on arrival.** Even with the predicate,
+the world can change between the check and the server applying the action. This is
+unavoidable and already true of single clicks; the queue widens the window.
 
-**Queue drains into a changed world.** Even a correct predicate only checks the
-instant before sending. A fast-moving town can invalidate an action between the
-check and the server applying it. This is unavoidable and already true of
-single actions; the queue widens the window rather than creating it.
-
-**Interaction with `reduce_delay`.** Players running a high delay reduction *and*
-a full queue push closer to the disconnect boundary than either alone. The queue
-does not bypass pacing, so this is a risk of compounding, not of correctness.
+**Compounding with `reduce_delay`.** A full queue plus a high delay reduction sits
+closer to the disconnect boundary than either alone. The queue does not bypass
+pacing, so this is compounding, not a correctness issue.
 
 ## Verification
 
-No test harness exists in this repo, so verification is a compile gate plus
-in-game observation:
+No test harness exists in this repo. Each task gates on a compile check plus
+in-game observation. Build with output redirected and `$?` checked — the shell is
+zsh, where a `${PIPESTATUS[0]}` guard expands to empty and always passes. Reinstall
+via `build-mac.sh` and confirm `shasum` matches on both copies.
 
-1. `make -j8` with output redirected and `$?` checked — the shell is zsh, where a
-   `${PIPESTATUS[0]}` guard expands to empty and always passes.
-2. Reinstall via `build-mac.sh`; confirm `shasum` matches on both copies.
-3. In game, all solo-testable:
-   - Click a tree three times rapidly with an axe: all three chops land, the pip
-     row appears at 2+, and it drains to empty.
-   - Queue chops, then have the target vanish (chop it to nothing): the surplus
-     entries are discarded rather than applied to bare ground.
-   - Queue chops, then swap held item: remaining entries are discarded.
-   - Queue chops, then click distant ground: queue clears and the player simply
-     walks.
-   - Queue chops, then press `,`: queue clears without moving.
-   - Confirm babies cannot be queued — rapid clicks on a baby behave as today.
-   - Set `enable_action_queue=0`: behaviour is identical to before the change.
+In game, in this order — **item 1 is the gate revision 1 failed**:
+
+1. **The queue fills at all.** Three rapid chops on a tree: all three land, and a
+   2-pip row is visible. Watch the console — `Skipping click, action pending`
+   must stop appearing for queueable clicks. Revision 1 passed every other test
+   trivially because the queue was always empty.
+2. Queue chops, then let the target vanish — surplus entries are discarded, not
+   replayed as a walk onto the empty tile.
+3. Queue chops, then swap held item — remaining entries are discarded.
+4. Queue chops, then click distant empty ground — queue clears, you walk.
+5. Queue chops, then click a distant *tree* — queue is kept and the new click is
+   added.
+6. Queue chops, then press `,` — queue clears without moving.
+7. Click a baby repeatedly — nothing queues, behaviour as before.
+8. **Container slot:** two rapid slot-uses on a `+useOnContained` container
+   (knife on bread on a table) — the second acts on the item aimed at, not on
+   whatever shifted into that index.
+9. **Auto-road-run:** queue chops, then start a road run — the queue survives.
+10. **Long-distance USE:** perform a ranged use, then immediately queue two chops
+    — they are not fired from out of range.
+11. **Container inserts:** queue two "put item in basket" clicks. `getTrans(held,
+    container)` is likely null, so expect these to be discarded — confirm, so the
+    limitation is documented rather than reported later as a bug.
+12. `enable_action_queue=0` — behaviour identical to before the branch.
+13. `action_queue_max_age=0` — confirm it disables the queue rather than removing
+    the age limit, and that the config comment says so.
