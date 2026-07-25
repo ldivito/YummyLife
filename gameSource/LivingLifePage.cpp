@@ -26635,9 +26635,12 @@ void LivingLifePage::pointerDown( float inX, float inY ) {
     
     // for USE actions that specify a slot number
     int useExtraIParam = -1;
-    
 
-    if( !killMode && 
+    // YummyLife: true once this click enqueues or stages an action, so the
+    // mustMove block below can tell "walked and acted" from "just walked"
+    bool actionThisClick = false;
+
+    if( !killMode &&
         destID == 0 && !modClick && !tryingToPickUpBaby && !useOnBabyLater && 
         ! ( clickDestX == ourLiveObject->xd && 
             clickDestY == ourLiveObject->yd ) ) {
@@ -27187,9 +27190,13 @@ void LivingLifePage::pointerDown( float inX, float inY ) {
                     YummyLife::ActionQueue::enqueue(
                         queuedMessage, clickDestX, clickDestY,
                         ourLiveObject->holdingID );
+                    // YummyLife: this click acted (queued), not just moved
+                    actionThisClick = true;
                     }
                 else {
                     hetuwStageAction( queuedMessage, clickDestX, clickDestY );
+                    // YummyLife: this click acted (staged), not just moved
+                    actionThisClick = true;
                     }
 
                 delete [] queuedMessage;
@@ -27203,8 +27210,11 @@ void LivingLifePage::pointerDown( float inX, float inY ) {
 
     
     if( mustMove ) {
-        // YummyLife: a plain move means the player changed their mind
-        YummyLife::ActionQueue::clear();
+        // YummyLife: a move that does not also act means the player
+        // changed their mind
+        if( mustMove && ! actionThisClick ) {
+            YummyLife::ActionQueue::clear();
+            }
 
         char oldPathExists = ( ourLiveObject->pathToDest != NULL );
         
