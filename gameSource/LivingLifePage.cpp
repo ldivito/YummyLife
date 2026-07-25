@@ -3115,6 +3115,21 @@ void LivingLifePage::hetuwStageAction( const char *inMessage,
 	playerActionTargetY = inClickDestY;
 	}
 
+// YummyLife: is a visible player standing on this cell?
+bool LivingLifePage::hetuwPlayerAtCell( int inCellX, int inCellY ) {
+	for( int i=0; i<gameObjects.size(); i++ ) {
+		LiveObject *o = gameObjects.getElement( i );
+
+		if( o == NULL || o->outOfRange || o->hide ) continue;
+
+		if( lrint( o->currentPos.x ) == inCellX &&
+			lrint( o->currentPos.y ) == inCellY ) {
+			return true;
+			}
+		}
+	return false;
+	}
+
 bool LivingLifePage::hetuwNextActionIs(const char *action) {
 	if (nextActionMessageToSend == NULL)
 		return false;
@@ -3338,7 +3353,8 @@ LivingLifePage::LivingLifePage()
     
 
     mForceGroundClick = false;
-    
+    mReplayingQueuedClick = false;
+
     mYumSlipSprites[0] = loadSprite( "yumSlip1.tga", false );
     mYumSlipSprites[1] = loadSprite( "yumSlip2.tga", false );
     mYumSlipSprites[2] = loadSprite( "yumSlip3.tga", false );
@@ -25745,8 +25761,52 @@ void LivingLifePage::pointerDown( float inX, float inY ) {
         }
 
     if( playerActionPending ) {
+
+        // YummyLife: the client is about to throw this click away. Queue it
+        // and replay it once the pending action is acknowledged.
+        //
+        // Synthetic clicks (road auto-run, hetuwClickMove) are the mod's own,
+        // not the player's intent, so they are never queued. Clicks on a
+        // player are never queued either: the predicate checks mMap, which
+        // holds objects and not people, so such an entry would have no
+        // validity check at all.
+        if( YummyLife::ActionQueue::bEnabled &&
+            ! mReplayingQueuedClick &&
+            ! isAutoClick &&
+            ! mForceGroundClick ) {
+
+            int cellX = lrintf( inX / CELL_D );
+            int cellY = lrintf( inY / CELL_D );
+
+            if( ! hetuwPlayerAtCell( cellX, cellY ) ) {
+
+                int mapX = cellX - mMapOffsetX + mMapD / 2;
+                int mapY = cellY - mMapOffsetY + mMapD / 2;
+
+                int targetID = 0;
+                if( mapY >= 0 && mapY < mMapD &&
+                    mapX >= 0 && mapX < mMapD ) {
+                    targetID = mMap[ mapY * mMapD + mapX ];
+                    }
+
+                char isMove = ( targetID <= 0 );
+
+                if( isMove ) {
+                    // clicking bare ground means abandoning what was queued
+                    YummyLife::ActionQueue::clear();
+                    }
+
+                LiveObject *us = getOurLiveObject();
+
+                YummyLife::ActionQueue::enqueue(
+                    inX, inY, modClick,
+                    us != NULL ? us->holdingID : 0,
+                    cellX, cellY, isMove );
+                }
+            }
+
         printf( "Skipping click, action pending\n" );
-        
+
         // block further actions until update received to confirm last
         // action
         return;

@@ -612,6 +612,8 @@ class LivingLifePage : public GamePage, public ActionListener {
 		// YummyLife: flat list of items inside the container on this tile
 		// (top-level and sub-contained), empty if none
 		void hetuwGetContained( int tileX, int tileY, SimpleVector<int> *out );
+		// YummyLife: is a visible player standing on this cell?
+		bool hetuwPlayerAtCell( int inCellX, int inCellY );
 		// YummyLife: stage an action into the pending slot exactly as a
 		// world click does (road-speed tweak included)
 		void hetuwStageAction( const char *inMessage,
@@ -1091,7 +1093,12 @@ class LivingLifePage : public GamePage, public ActionListener {
         
         // forces next pointerDown call to avoid everything but ground clicks
         char mForceGroundClick;
-        
+
+        // YummyLife: set while a queued click is being replayed into
+        // pointerDown, so the capture at playerActionPending doesn't
+        // re-queue the replay itself (used starting in the next task)
+        char mReplayingQueuedClick;
+
 
 		public: // hetuw mod
         LiveObject *getOurLiveObject();
