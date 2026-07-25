@@ -175,11 +175,14 @@ class YummyLife {
         // pending action. Never talks to the server.
         class ActionQueue {
             struct Entry {
-                double time;
-                std::string message;
-                int targetX;
-                int targetY;
-                int actorID;
+                double time;      // enqueue time, for the staleness cap
+                float  clickX;    // absolute world units, as passed to pointerDown
+                float  clickY;
+                char   modClick;  // snapshotted; never recomputed at replay
+                int    actorID;   // object held when the click was made
+                int    targetX;   // derived cell, for the predicate only
+                int    targetY;
+                char   isMove;    // empty target cell: skip the predicate
             };
             static std::vector<Entry> entries;
 
@@ -187,17 +190,17 @@ class YummyLife {
                 static bool bEnabled;
                 static int maxItems;    // config: action_queue_max_items
                 static int maxAge;      // config: action_queue_max_age, seconds
-                static void enqueue(const char* message, int targetX, int targetY,
-                        int actorID);
-                // false when empty; otherwise fills the out params from the head
-                static bool frontEntry(std::string* outMessage, int* outTargetX,
-                        int* outTargetY, int* outActorID);
+
+                static void enqueue(float clickX, float clickY, char modClick,
+                        int actorID, int targetX, int targetY, char isMove);
+                static bool frontEntry(float* outClickX, float* outClickY,
+                        char* outModClick, int* outActorID,
+                        int* outTargetX, int* outTargetY, char* outIsMove);
                 static void popFront();
-                // drop head entries older than maxAge seconds
                 static void expire(double now, double maxAge);
                 static void clear();
                 static unsigned size();
-                static void draw();     // pip row, shown at 2+ queued
+                static void draw();
         };
 
         // Attention pings: sound + screen flash when something needs the

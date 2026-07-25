@@ -23959,50 +23959,6 @@ void LivingLifePage::step() {
     double currentTime = game_getCurrentTime();
 
 
-    // YummyLife: feed the pending slot from the action queue. Yields when the
-    // slot is occupied -- the mod's own hetuwSetNextActionMessage also writes
-    // it (auto-road-run), and an already-staged action has passed its checks.
-    if( YummyLife::ActionQueue::size() > 0 &&
-        nextActionMessageToSend == NULL &&
-        ourLiveObject != NULL ) {
-
-        YummyLife::ActionQueue::expire( game_getCurrentTime(),
-                                        YummyLife::ActionQueue::maxAge );
-
-        std::string qMsg;
-        int qX, qY, qActor;
-
-        while( YummyLife::ActionQueue::frontEntry( &qMsg, &qX, &qY,
-                                                   &qActor ) ) {
-
-            if( ourLiveObject->holdingID != qActor ) {
-                // we swapped tools; this action no longer means what we meant
-                YummyLife::ActionQueue::popFront();
-                continue;
-                }
-
-            int mapX = qX - mMapOffsetX + mMapD / 2;
-            int mapY = qY - mMapOffsetY + mMapD / 2;
-
-            int targetID = 0;
-            if( mapY >= 0 && mapY < mMapD &&
-                mapX >= 0 && mapX < mMapD ) {
-                targetID = mMap[ mapY * mMapD + mapX ];
-                }
-
-            if( targetID <= 0 ||
-                getTrans( ourLiveObject->holdingID, targetID ) == NULL ) {
-                // whatever is there now has no interaction with what we hold
-                YummyLife::ActionQueue::popFront();
-                continue;
-                }
-
-            hetuwStageAction( qMsg.c_str(), qX, qY );
-            YummyLife::ActionQueue::popFront();
-            break;
-            }
-        }
-
     if( nextActionMessageToSend != NULL
         && ourLiveObject != NULL
         && ourLiveObject->currentSpeed == 0
@@ -26637,9 +26593,6 @@ void LivingLifePage::pointerDown( float inX, float inY ) {
     // for USE actions that specify a slot number
     int useExtraIParam = -1;
 
-    // YummyLife: true once this click enqueues or stages an action, so the
-    // mustMove block below can tell "walked and acted" from "just walked"
-    bool actionThisClick = false;
 
     if( !killMode &&
         destID == 0 && !modClick && !tryingToPickUpBaby && !useOnBabyLater && 
@@ -27176,29 +27129,7 @@ void LivingLifePage::pointerDown( float inX, float inY ) {
                                  sendX( clickDestX ),
                                  sendY( clickDestY ), extra );
 
-                // never queue player-targeted actions; BABY in particular
-                // is deliberately exempt from delay reduction because
-                // faster juggling annoys real players and can desync
-                bool queueable =
-                    YummyLife::ActionQueue::bEnabled &&
-                    strncmp( queuedMessage, "BABY ", 5 ) != 0 &&
-                    strncmp( queuedMessage, "UBABY ", 6 ) != 0;
-
-                if( queueable &&
-                    ( nextActionMessageToSend != NULL ||
-                      YummyLife::ActionQueue::size() > 0 ) ) {
-
-                    YummyLife::ActionQueue::enqueue(
-                        queuedMessage, clickDestX, clickDestY,
-                        ourLiveObject->holdingID );
-                    // YummyLife: this click acted (queued), not just moved
-                    actionThisClick = true;
-                    }
-                else {
-                    hetuwStageAction( queuedMessage, clickDestX, clickDestY );
-                    // YummyLife: this click acted (staged), not just moved
-                    actionThisClick = true;
-                    }
+                hetuwStageAction( queuedMessage, clickDestX, clickDestY );
 
                 delete [] queuedMessage;
                 }
@@ -27211,11 +27142,6 @@ void LivingLifePage::pointerDown( float inX, float inY ) {
 
     
     if( mustMove ) {
-        // YummyLife: a move that does not also act means the player
-        // changed their mind
-        if( mustMove && ! actionThisClick ) {
-            YummyLife::ActionQueue::clear();
-            }
 
         char oldPathExists = ( ourLiveObject->pathToDest != NULL );
         

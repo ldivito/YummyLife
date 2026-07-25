@@ -1947,28 +1947,35 @@ bool YummyLife::ActionQueue::bEnabled = true;
 int YummyLife::ActionQueue::maxItems = 8;
 int YummyLife::ActionQueue::maxAge = 3;
 
-void YummyLife::ActionQueue::enqueue(const char* message, int targetX,
-        int targetY, int actorID) {
-    if (!bEnabled || message == NULL) return;
+void YummyLife::ActionQueue::enqueue(float clickX, float clickY, char modClick,
+        int actorID, int targetX, int targetY, char isMove) {
+    if (!bEnabled) return;
     if (maxItems > 0 && (int)entries.size() >= maxItems) return;
 
     Entry e;
     e.time = game_getCurrentTime();
-    e.message = message;
+    e.clickX = clickX;
+    e.clickY = clickY;
+    e.modClick = modClick;
+    e.actorID = actorID;
     e.targetX = targetX;
     e.targetY = targetY;
-    e.actorID = actorID;
+    e.isMove = isMove;
     entries.push_back(e);
 }
 
-bool YummyLife::ActionQueue::frontEntry(std::string* outMessage, int* outTargetX,
-        int* outTargetY, int* outActorID) {
+bool YummyLife::ActionQueue::frontEntry(float* outClickX, float* outClickY,
+        char* outModClick, int* outActorID,
+        int* outTargetX, int* outTargetY, char* outIsMove) {
     if (entries.empty()) return false;
     const Entry &e = entries.front();
-    *outMessage = e.message;
+    *outClickX = e.clickX;
+    *outClickY = e.clickY;
+    *outModClick = e.modClick;
+    *outActorID = e.actorID;
     *outTargetX = e.targetX;
     *outTargetY = e.targetY;
-    *outActorID = e.actorID;
+    *outIsMove = e.isMove;
     return true;
 }
 
