@@ -3354,6 +3354,7 @@ LivingLifePage::LivingLifePage()
 
     mForceGroundClick = false;
     mReplayingQueuedClick = false;
+    mReplayModClick = false;
 
     mYumSlipSprites[0] = loadSprite( "yumSlip1.tga", false );
     mYumSlipSprites[1] = loadSprite( "yumSlip2.tga", false );
@@ -23975,6 +23976,73 @@ void LivingLifePage::step() {
     double currentTime = game_getCurrentTime();
 
 
+    // YummyLife: replay one queued click once the previous action has been
+    // acknowledged. Replay goes through pointerDown so the action, target,
+    // container slot and adjacency flags are all re-derived against the
+    // current map -- the queue itself never sends anything.
+    if( YummyLife::ActionQueue::size() > 0 &&
+        ! playerActionPending &&
+        nextActionMessageToSend == NULL &&
+        ! mReplayingQueuedClick &&
+        ourLiveObject != NULL ) {
+
+        YummyLife::ActionQueue::expire( game_getCurrentTime(),
+                                        YummyLife::ActionQueue::maxAge );
+
+        float qX, qY;
+        char qMod, qIsMove;
+        int qActor, qTX, qTY;
+
+        while( YummyLife::ActionQueue::frontEntry( &qX, &qY, &qMod, &qActor,
+                                                   &qTX, &qTY, &qIsMove ) ) {
+
+            if( ! qIsMove ) {
+                // action entries only: a queued move has no target to check
+
+                if( ourLiveObject->holdingID != qActor ) {
+                    // we swapped tools; this click no longer means what we meant
+                    YummyLife::ActionQueue::popFront();
+                    continue;
+                    }
+
+                int mapX = qTX - mMapOffsetX + mMapD / 2;
+                int mapY = qTY - mMapOffsetY + mMapD / 2;
+
+                int targetID = 0;
+                if( mapY >= 0 && mapY < mMapD &&
+                    mapX >= 0 && mapX < mMapD ) {
+                    targetID = mMap[ mapY * mMapD + mapX ];
+                    }
+
+                if( targetID <= 0 ||
+                    getTrans( ourLiveObject->holdingID, targetID ) == NULL ) {
+                    // without this, a vanished target would replay as a click
+                    // on bare ground, i.e. a walk onto that tile
+                    YummyLife::ActionQueue::popFront();
+                    continue;
+                    }
+                }
+
+            float savedX = lastMouseX;
+            float savedY = lastMouseY;
+
+            mReplayingQueuedClick = true;
+            mReplayModClick = qMod;
+
+            pointerDown( qX, qY );
+            pointerUp( qX, qY );
+
+            mReplayingQueuedClick = false;
+
+            lastMouseX = savedX;
+            lastMouseY = savedY;
+
+            YummyLife::ActionQueue::popFront();
+            break;
+            }
+        }
+
+
     if( nextActionMessageToSend != NULL
         && ourLiveObject != NULL
         && ourLiveObject->currentSpeed == 0
@@ -25705,11 +25773,12 @@ static void freeSavedPath() {
 
 void LivingLifePage::pointerDown( float inX, float inY ) {
 	
-    if (!mForceGroundClick && 
+    if (!mForceGroundClick && !mReplayingQueuedClick &&
         !isLastMouseButtonRight() &&
         minitech::livingLifePageMouseDown( inX, inY )) return;
-	
-	if (!mForceGroundClick && HetuwMod::livingLifePageMouseDown( inX, inY ))
+
+	if (!mForceGroundClick && !mReplayingQueuedClick &&
+		HetuwMod::livingLifePageMouseDown( inX, inY ))
 		return;
 
 	if (Phex::onMouseDown(inX, inY)) return;
@@ -25736,8 +25805,12 @@ void LivingLifePage::pointerDown( float inX, float inY ) {
     
 
     char modClick = false;
-    
-    if( ( mEKeyDown && mEKeyEnabled ) || ( isLastMouseButtonRight() && !mForceGroundClick ) ) { // hetuw mod && !mForceGroundClick
+
+    if( mReplayingQueuedClick ) {
+        modClick = mReplayModClick;
+        }
+    else if( ( mEKeyDown && mEKeyEnabled ) ||
+             ( isLastMouseButtonRight() && !mForceGroundClick ) ) { // hetuw mod && !mForceGroundClick
         modClick = true;
         }
     

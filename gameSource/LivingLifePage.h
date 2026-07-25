@@ -1099,6 +1099,12 @@ class LivingLifePage : public GamePage, public ActionListener {
         // re-queue the replay itself (used starting in the next task)
         char mReplayingQueuedClick;
 
+        // YummyLife: snapshotted modClick for the entry currently being
+        // replayed. Fed into pointerDown's modClick derivation instead of
+        // recomputing from live input state (mEKeyDown, isLastMouseButtonRight)
+        // during replay.
+        char mReplayModClick;
+
 
 		public: // hetuw mod
         LiveObject *getOurLiveObject();
