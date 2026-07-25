@@ -287,6 +287,8 @@ public:
 
 	static unsigned char charKey_ShowHelp;
 	static unsigned char charKey_ShowNames;
+	static unsigned char charKey_ShowChatLog;
+	static unsigned char charKey_ShowKinTree;
 	static unsigned char charKey_ShowCords;
 	static unsigned char charKey_ShowPlayersInRange;
 	static unsigned char charKey_ShowDeathMessages;
@@ -501,6 +503,22 @@ public:
 	static void drawTextWithBckgr( doublePair pos, const char* text );
 	static void drawTextWithBckgr( doublePair pos, const char* text, float rgba[] );
 	static doublePair drawCustomTextWithBckgr(doublePair pos, const char* text);
+	// YummyLife: left-aligned colored line with background, returns next line pos
+	static doublePair drawLeftTextWithBckgr(doublePair pos, const char* text, float r, float g, float b);
+
+	// YummyLife: text scale for the newer overlays (panels, hover tags)
+	static float qolTextScale;
+	static float getQolTextScale() {
+		if (qolTextScale < 0.3f) return 0.3f;
+		if (qolTextScale > 2.0f) return 2.0f;
+		return qolTextScale;
+	}
+
+	// YummyLife: baby feed timers
+	static bool bDrawBabyFeedTimers;
+	static void onPlayerJustAte(int playerID);
+	static void stepBabyFeedTimers();
+	static void drawBabyFeedTimers();
 
 	static doublePair getFromMapToViewCoordsVec();
 	static doublePair getFromViewToMapCoordsVec();
@@ -581,10 +599,12 @@ public:
 	static char ourGender;
 	static bool bRemapStart;
 	static bool bDrawHungerWarning;
+	static bool bDrawFoodAssistant;
 	static int delayReduction;
 	static int zoomLimit;
 
 	static int currentCravingFoodID;
+	static int currentCravingBonus;
 
 	static std::vector<FamilyInRange> familiesInRange;
 
@@ -615,7 +635,7 @@ public:
 	static SimpleVector<int> yummyFoodChain;
 	static bool isYummy(int objID);
 	static void foodIsMeh(ObjectRecord *obj);
-	static void onCravingReport(int foodID);
+	static void onCravingReport(int foodID, int bonus);
 	static void onJustAteFood(ObjectRecord *food);
 	static bool bDrawYum;
 	static bool bDrawGPSStatus;
@@ -817,6 +837,30 @@ private:
 	static void initCustomFont();
 
 	static void drawHungerWarning();
+
+	static void drawFoodAssistant();
+
+	static bool bDrawTempReadout;
+	static void drawTempReadout();
+
+	static bool bCravingAutoSearch;
+	static char* cravingSearchWord;
+	static void updateCravingSearch(int foodID);
+
+	static bool bDrawContainerPeek;
+	static void drawContainerPeek();
+
+	static bool bDrawKinTree;
+	static void drawKinTree();
+
+	static bool bDrawUsesRemaining;
+	static void drawUsesRemaining();
+
+
+	static bool bShowCurseBadges;
+
+	static int lastFertileCount;
+	static void stepFamilySurvivalCheck();
 
 	static void autoNameBB();
 

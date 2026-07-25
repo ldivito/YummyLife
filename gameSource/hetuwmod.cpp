@@ -5,6 +5,7 @@
 #include <vector>
 #include <fstream>
 #include <string>
+#include <sstream>
 #include <unordered_set>
 
 #include "LivingLifePage.h"
@@ -100,6 +101,8 @@ unsigned char HetuwMod::charKey_Eat = 'e';
 unsigned char HetuwMod::charKey_Baby = 'c';
 unsigned char HetuwMod::charKey_ShowHelp = 'h';
 unsigned char HetuwMod::charKey_ShowNames = 'n';
+unsigned char HetuwMod::charKey_ShowChatLog = 'i';
+unsigned char HetuwMod::charKey_ShowKinTree = '.';
 unsigned char HetuwMod::charKey_ShowCords = 'z';
 unsigned char HetuwMod::charKey_ShowPlayersInRange = 'p';
 unsigned char HetuwMod::charKey_ShowDeathMessages = 254;
@@ -308,12 +311,27 @@ bool HetuwMod::addBabyCoordsToList = false;
 
 bool HetuwMod::bRemapStart = true;
 bool HetuwMod::bDrawHungerWarning = false;
+bool HetuwMod::bDrawFoodAssistant = true;
+bool HetuwMod::bDrawTempReadout = true;
+bool HetuwMod::bCravingAutoSearch = true;
+char* HetuwMod::cravingSearchWord = NULL;
+bool HetuwMod::bDrawContainerPeek = true;
+bool HetuwMod::bDrawKinTree = false;
+bool HetuwMod::bDrawUsesRemaining = true;
+bool HetuwMod::bShowCurseBadges = true;
+int HetuwMod::lastFertileCount = -1;
+float HetuwMod::qolTextScale = 0.7f;
+bool HetuwMod::bDrawBabyFeedTimers = true;
+
+// per-baby: time of last known feeding (nursed while held, ate, or born)
+static std::map<int,double> babyLastFedTime;
 
 int HetuwMod::delayReduction = 0;
 
 int HetuwMod::zoomLimit = 10;
 
 int HetuwMod::currentCravingFoodID = -1;
+int HetuwMod::currentCravingBonus = 0;
 
 std::vector<HetuwMod::HttpRequest*> HetuwMod::httpRequests;
 
@@ -878,6 +896,8 @@ void HetuwMod::initSettings() {
 	yumConfig::registerSetting("key_show_deathmessages", charKey_ShowDeathMessages);
 	yumConfig::registerSetting("key_show_homecords", charKey_ShowHomeCords);
 	yumConfig::registerSetting("key_show_hostiletiles", charKey_ShowHostileTiles);
+	yumConfig::registerSetting("key_show_chatlog", charKey_ShowChatLog);
+	yumConfig::registerSetting("key_show_kintree", charKey_ShowKinTree);
 
 	yumConfig::registerSetting("key_remembercords", charKey_CreateHome, {preComment: "\n"});
 	yumConfig::registerSetting("key_fixcamera", charKey_FixCamera);
@@ -983,14 +1003,31 @@ void HetuwMod::initSettings() {
 	yumConfig::registerMappedSetting("init_show_object_timers", iShowObjectTimers, showObjectTimersMap, {postComment: " // none, always, hover"});
 	yumConfig::registerSetting("enable_bb_speech_mush", bBBSpeechMushEnabled);
 	yumConfig::registerSetting("enable_shared_account_features", bEnableSharedAccountFeatures, {postComment: " // Enable features that allow you to share your account with others"});
+	yumConfig::registerSetting("show_food_assistant", bDrawFoodAssistant, {postComment: " // Show pips restored/wasted by the held food above the hunger bar. Uses the authored food value; server-side scaling (if any) is not reflected"});
+	yumConfig::registerSetting("enable_attention_pings", YummyLife::Pings::bEnabled, {preComment: "\n// Attention pings: chime + screen flash when something needs your attention\n"});
+	yumConfig::registerSetting("ping_on_name_mention", YummyLife::Pings::bOnNameMention, {postComment: " // another player says your first name"});
+	yumConfig::registerSetting("ping_on_baby_born", YummyLife::Pings::bOnBabyBorn, {postComment: " // a baby is born to you"});
+	yumConfig::registerSetting("ping_on_cursed", YummyLife::Pings::bOnCursed, {postComment: " // you get cursed"});
+	yumConfig::registerSetting("ping_on_age_milestone", YummyLife::Pings::bOnAgeMilestone, {postComment: " // age 3 (can carry), 14/40 (fertility, female), 55 (elder)"});
+	yumConfig::registerSetting("ping_flash_screen", YummyLife::Pings::bFlashScreen, {postComment: " // flash the screen edges as part of a ping (sound always plays)"});
+	yumConfig::registerSetting("show_temperature_readout", bDrawTempReadout, {postComment: " // numeric temperature + COLD/PERFECT/HOT label above the temp meter"});
+	yumConfig::registerSetting("craving_auto_search", bCravingAutoSearch, {postComment: " // automatically highlight your craved food using the object search"});
+	yumConfig::registerSetting("show_container_peek", bDrawContainerPeek, {postComment: " // hovering a container lists its contents"});
+	yumConfig::registerSetting("show_uses_remaining", bDrawUsesRemaining, {postComment: " // hovering a multi-use object (tool, berry bush) shows uses left"});
+	yumConfig::registerSetting("show_curse_badges", bShowCurseBadges, {postComment: " // red X badge above cursed players' names"});
+	yumConfig::registerSetting("ping_on_family_dying", YummyLife::Pings::bOnFamilyDying, {postComment: " // warn when your family is down to its last fertile woman"});
+	yumConfig::registerSetting("afk_auto_reply", YummyLife::Pings::bAfkAutoReply, {postComment: " // while /AFK, auto-answer players who say your name"});
+	yumConfig::registerScaledSetting("qol_text_scale", qolTextScale, 10, {postComment: " // text size of the newer YummyLife overlays (family tree, chat log, hover tags...), 10 = full size, default 7"});
+	yumConfig::registerSetting("show_baby_feed_timers", bDrawBabyFeedTimers, {postComment: " // show seconds-since-last-fed over babies so you can time pickups"});
 	// ... to here
 
 	static std::map<std::string, int> drawNamesMap = {
 		{"none", 0},
 		{"first", 1},
-		{"full", 2}
+		{"full", 2},
+		{"hybrid", 3}
 	};
-	yumConfig::registerMappedSetting("init_show_names", iDrawNames, drawNamesMap, {preComment: yummyGroupComment2, postComment: " // none, first, or full"});
+	yumConfig::registerMappedSetting("init_show_names", iDrawNames, drawNamesMap, {preComment: yummyGroupComment2, postComment: " // none, first, full, or hybrid (first name for family, full name for others)"});
 	yumConfig::registerSetting("init_show_selectedplayerinfo", bDrawSelectedPlayerInfo, {postComment: " // draw names bigger and show age when hovering over a player"});
 	yumConfig::registerSetting("init_show_cords", bDrawCords);
 	static std::map<std::string, int> drawPlayersInRangePanelMap = {
@@ -1161,6 +1198,16 @@ static void shuffle(vector<T> &vec) {
 
 void HetuwMod::initOnBirth() { // will be called from LivingLifePage.cpp
 	ourLiveObject = livingLifePage->getOurLiveObject();
+
+	YummyLife::Pings::newLife();
+	YummyLife::ChatLog::newLife();
+	lastFertileCount = -1;
+	babyLastFedTime.clear();
+
+	// craving does not carry across lives
+	currentCravingFoodID = -1;
+	currentCravingBonus = 0;
+	updateCravingSearch(-1);
 
 	GPS::onBirth(livingLifePage);
 	GPS::enabled = true;
@@ -1619,8 +1666,11 @@ void HetuwMod::livingLifeStep() {
  	ourLiveObject = livingLifePage->getOurLiveObject();
 	if (!ourLiveObject) return;
 
-	if (stepCount % 10 == 0) 
+	if (stepCount % 10 == 0)
 		ourAge = livingLifePage->hetuwGetAge( ourLiveObject );
+
+	stepFamilySurvivalCheck();
+	if (bDrawBabyFeedTimers) stepBabyFeedTimers();
 
 	move();
 
@@ -2229,9 +2279,43 @@ void HetuwMod::foodIsMeh(ObjectRecord *obj) {
 	YummyLife::yumEaten( objID, ourLiveObject->id );
 }
 
-// YummyLife: We want to know what our craving is
-void HetuwMod::onCravingReport(int foodID) {
+// YummyLife: We want to know what our craving is (and its bonus, for the food assistant)
+void HetuwMod::onCravingReport(int foodID, int bonus) {
 	currentCravingFoodID = foodID;
+	currentCravingBonus = bonus;
+	updateCravingSearch(foodID);
+}
+
+// YummyLife: keep an auto-managed object-search entry matching the current
+// craving, so craved food gets highlighted like a manual search would
+void HetuwMod::updateCravingSearch(int foodID) {
+	// drop the previous auto-added entry (marking it is enough; the
+	// search-list draw pass frees and removes it)
+	if (cravingSearchWord != NULL) {
+		for (unsigned i=0; i<searchWordList.size(); i++) {
+			if (searchWordList[i] == cravingSearchWord) {
+				searchWordListDelete[i] = true;
+				break;
+			}
+		}
+		cravingSearchWord = NULL;
+	}
+	if (!bCravingAutoSearch || foodID <= 0) return;
+	ObjectRecord *obj = getObject(foodID);
+	if (obj == NULL || obj->description == NULL) return;
+
+	char descr[64];
+	objGetDescrWithoutHashtag(obj->description, descr, sizeof(descr));
+	char upper[64];
+	strToUpper(descr, upper, sizeof(upper));
+	if (upper[0] == 0) return;
+
+	cravingSearchWord = stringDuplicate(upper);
+	searchWordList.push_back(cravingSearchWord);
+	searchWordStartPos.push_back(new doublePair());
+	searchWordEndPos.push_back(new doublePair());
+	searchWordListDelete.push_back(false);
+	setSearchArray();
 }
 
 // YummyLife: Edited to fit in YummyLife::yumEaten();
@@ -2297,6 +2381,12 @@ void HetuwMod::livingLifeDraw() {
 	}
 
 	if (bDrawBiomeInfo) drawBiomeIDs();
+	if (bDrawFoodAssistant) drawFoodAssistant();
+	if (bDrawTempReadout) drawTempReadout();
+	if (bDrawContainerPeek) drawContainerPeek();
+	if (bDrawUsesRemaining) drawUsesRemaining();
+	if (bDrawBabyFeedTimers) drawBabyFeedTimers();
+	if (bDrawKinTree) drawKinTree();
 	if (bDrawHungerWarning) drawHungerWarning();
 }
 
@@ -3093,6 +3183,32 @@ void HetuwMod::drawPlayerNames( LiveObject* player ) {
 		drawRect( playerNamePos, textWidth/2 + 6, 16 );
 		setDrawColor( playerNameColor[0], playerNameColor[1], playerNameColor[2], 1 );
 		livingLifePage->hetuwDrawWithHandwritingFont( playerName, playerNamePos, alignCenter );
+	// YummyLife: hybrid - first name for family, full name for others (YumLife issue #39)
+	} else if ( iDrawNames == 3 ) {
+		char playerName[48];
+		if ( isRelated( player ) ) {
+			removeLastName( playerName, player->name );
+		} else {
+			snprintf( playerName, sizeof(playerName), "%s", player->name );
+		}
+		float textWidth = livingLifePage->hetuwMeasureStringHandwritingFont( playerName );
+		drawRect( playerNamePos, textWidth/2 + 6, 16 );
+		setDrawColor( playerNameColor[0], playerNameColor[1], playerNameColor[2], 1 );
+		livingLifePage->hetuwDrawWithHandwritingFont( playerName, playerNamePos, alignCenter );
+	}
+
+	// YummyLife: persistent curse badge above the name of cursed players
+	if (bShowCurseBadges && iDrawNames > 0 && player->curseLevel > 0) {
+		float ts = getQolTextScale();
+		char cBuf[16];
+		snprintf(cBuf, sizeof(cBuf), "X%d", player->curseLevel);
+		doublePair cPos = playerNamePos;
+		cPos.y += 26;
+		float cWidth = livingLifePage->hetuwMeasureScaledHandwritingFont( cBuf, ts );
+		setDrawColor( 0, 0, 0, 0.8 );
+		drawRect( cPos, cWidth/2 + 4*ts, 13*ts );
+		setDrawColor( 1, 0.2, 0.2, 1 );
+		livingLifePage->hetuwDrawScaledHandwritingFont( cBuf, cPos, ts, alignCenter );
 	}
 
 	// YummyLife: Draw Phex Profile data on players it's available for
@@ -3677,7 +3793,15 @@ bool HetuwMod::livingLifeKeyDown(unsigned char inASCII) {
 	}
 	if (!commandKey && isCharKey(inASCII, charKey_ShowNames)) {
 		iDrawNames++;
-		if (iDrawNames >= 3) iDrawNames = 0;
+		if (iDrawNames >= 4) iDrawNames = 0;
+		return true;
+	}
+	if (!commandKey && isCharKey(inASCII, charKey_ShowChatLog)) {
+		YummyLife::ChatLog::bShow = !YummyLife::ChatLog::bShow;
+		return true;
+	}
+	if (!commandKey && isCharKey(inASCII, charKey_ShowKinTree)) {
+		bDrawKinTree = !bDrawKinTree;
 		return true;
 	}
 	if (!commandKey && !shiftKey && isCharKey(inASCII, charKey_ShowCords)) {
@@ -4812,6 +4936,13 @@ void HetuwMod::onPlayerUpdate( LiveObject* inO, const char* line ) {
 
 	deathMsg->name = o->name;
 
+	// YummyLife: keep their last words for the hover text
+	if (o->currentSpeech != NULL && o->currentSpeech[0] != '\0') {
+		string lastWords(o->currentSpeech);
+		if (lastWords.size() > 64) lastWords = lastWords.substr(0, 62) + "..";
+		deathMsg->description += " - LAST WORDS: \"" + lastWords + "\"";
+	}
+
 	deathMsg->timeReci = time(NULL);
 
 	getRelationNameColor( o->relationName, deathMsg->nameColor );
@@ -4844,6 +4975,11 @@ void HetuwMod::onNameUpdate(LiveObject* o) {
 }
 
 void HetuwMod::onCurseUpdate(LiveObject* o) {
+	// YummyLife: attention ping when OUR curse level rises
+	if ( ourLiveObject != NULL && o->id == ourLiveObject->id ) {
+		YummyLife::Pings::onSelfCurseLevel( o->curseLevel );
+	}
+
 	string type = "forgive";
 	if ( o->curseLevel ) {
 		type = "curse";
@@ -5396,6 +5532,18 @@ void HetuwMod::drawHelp() {
 	livingLifePage->hetuwDrawScaledHandwritingFont( str, drawPos, guiScale );
 	drawPos.y -= lineHeight;
 
+	if (YummyLife::ChatLog::bShow) setHelpColorSpecial();
+	else setHelpColorNormal();
+	snprintf(str, sizeof(str), "%c TOGGLE CHAT LOG", toupper(charKey_ShowChatLog));
+	livingLifePage->hetuwDrawScaledHandwritingFont( str, drawPos, guiScale );
+	drawPos.y -= lineHeight;
+
+	if (bDrawKinTree) setHelpColorSpecial();
+	else setHelpColorNormal();
+	snprintf(str, sizeof(str), "%c TOGGLE FAMILY TREE", toupper(charKey_ShowKinTree));
+	livingLifePage->hetuwDrawScaledHandwritingFont( str, drawPos, guiScale );
+	drawPos.y -= lineHeight;
+
 	if (iShowObjectTimers > 0) setHelpColorSpecial();
 	else setHelpColorNormal();
 	const char *timerModeStr = iShowObjectTimers == 2 ? "HOVER" : (iShowObjectTimers == 1 ? "ALWAYS" : "NONE");
@@ -5558,6 +5706,363 @@ void HetuwMod::drawHelp() {
 		snprintf(str, sizeof(str), "MAP RUNNING SINCE: %s", getArcTimeStr().c_str());
 		livingLifePage->hetuwDrawScaledHandwritingFont( str, drawPos, guiScale );
 	}
+}
+
+// YummyLife: show how many pips the held food would restore and how many
+// would be wasted, right above the hunger bar (YumLife issue #45)
+void HetuwMod::drawFoodAssistant() {
+	if (ourLiveObject->holdingID <= 0) return;
+	if (ourLiveObject->foodCapacity <= 0) return; // no FX received yet
+	ObjectRecord *held = getObject( ourLiveObject->holdingID );
+	if (held == NULL || held->foodValue <= 0) return;
+
+	int space = ourLiveObject->foodCapacity - ourLiveObject->foodStore;
+	if (space < 0) space = 0;
+	int fill = held->foodValue < space ? held->foodValue : space;
+	int wasted = held->foodValue - fill;
+
+	bool yummy = isYummy( ourLiveObject->holdingID );
+	bool craved = currentCravingFoodID > 0 &&
+		becomesFoodID[ourLiveObject->holdingID] == currentCravingFoodID;
+
+	// same anchor as the vanilla hunger boxes, one line above them
+	doublePair drawPos = lastScreenViewCenter;
+	drawPos.x -= 590;
+	drawPos.y -= 334 + panelOffsetY;
+	drawPos.y += 46;
+
+	float ts = getQolTextScale();
+	char sBuf[48];
+	snprintf(sBuf, sizeof(sBuf), "+%d", fill);
+	if (fill > 0) setDrawColor( 0.2, 1, 0.2, 1 );
+	else setDrawColor( 1, 0.4, 0.2, 1 );
+	livingLifePage->hetuwDrawScaledHandwritingFont( sBuf, drawPos, ts );
+	drawPos.x += livingLifePage->hetuwMeasureScaledHandwritingFont( sBuf, ts ) + 12*guiScale*ts;
+
+	if (wasted > 0) {
+		snprintf(sBuf, sizeof(sBuf), "(%d WASTED)", wasted);
+		setDrawColor( 1, 0.4, 0.2, 1 );
+		livingLifePage->hetuwDrawScaledHandwritingFont( sBuf, drawPos, ts );
+		drawPos.x += livingLifePage->hetuwMeasureScaledHandwritingFont( sBuf, ts ) + 12*guiScale*ts;
+	}
+
+	if (craved) {
+		snprintf(sBuf, sizeof(sBuf), "CRAVED +%d", currentCravingBonus);
+		setDrawColor( 1, 0.3, 1, 1 );
+		livingLifePage->hetuwDrawScaledHandwritingFont( sBuf, drawPos, ts );
+	} else if (yummy) {
+		setDrawColor( 0.2, 1, 0.2, 1 );
+		livingLifePage->hetuwDrawScaledHandwritingFont( "YUM", drawPos, ts );
+	} else {
+		setDrawColor( 0.6, 0.6, 0.6, 1 );
+		livingLifePage->hetuwDrawScaledHandwritingFont( "MEH", drawPos, ts );
+	}
+}
+
+// YummyLife: left-aligned colored line with background; returns next line pos
+doublePair HetuwMod::drawLeftTextWithBckgr(doublePair pos, const char* text, float r, float g, float b) {
+	float textWidth = customFont->measureString(text);
+	float lineHeight = customFont->getFontHeight() * 1.1;
+	float spaceWidth = customFont->hetuwGetSpaceWidth();
+	doublePair recPos = pos;
+	recPos.x += textWidth/2;
+	setDrawColor( 0, 0, 0, 0.75 );
+	drawRect( recPos, (textWidth/2) + spaceWidth*2, lineHeight/2 );
+	setDrawColor( r, g, b, 1 );
+	customFont->drawString( text, pos, alignLeft );
+	pos.y -= lineHeight;
+	return pos;
+}
+
+// YummyLife: numeric temperature + label above the vanilla temp meter
+void HetuwMod::drawTempReadout() {
+	float heat = ourLiveObject->heat;
+	if (heat < 0) return;
+	int pct = (int)(heat * 100 + 0.5f);
+	const char *label;
+	if (heat < 0.15) { label = "FREEZING"; setDrawColor(0.3, 0.5, 1, 1); }
+	else if (heat < 0.45) { label = "COLD"; setDrawColor(0.4, 0.7, 1, 1); }
+	else if (heat <= 0.55) { label = "PERFECT"; setDrawColor(0.2, 1, 0.2, 1); }
+	else if (heat <= 0.85) { label = "HOT"; setDrawColor(1, 0.6, 0.2, 1); }
+	else { label = "BURNING"; setDrawColor(1, 0.3, 0.2, 1); }
+
+	char sBuf[32];
+	snprintf(sBuf, sizeof(sBuf), "%d%% %s", pct, label);
+	// same anchor as the vanilla temperature arrow, one line above it
+	doublePair drawPos = lastScreenViewCenter;
+	drawPos.x += 546;
+	drawPos.y -= 319 + panelOffsetY;
+	drawPos.y += 44;
+	livingLifePage->hetuwDrawScaledHandwritingFont( sBuf, drawPos, getQolTextScale(), alignCenter );
+}
+
+// YummyLife: hovering a container lists its contents next to the cursor
+void HetuwMod::drawContainerPeek() {
+	int mouseX, mouseY;
+	livingLifePage->hetuwGetMouseXY( mouseX, mouseY );
+	int tileX = round( mouseX/(float)CELL_D );
+	int tileY = round( mouseY/(float)CELL_D );
+	if (livingLifePage->hetuwGetObjId( tileX, tileY ) <= 0) return;
+
+	SimpleVector<int> contained;
+	livingLifePage->hetuwGetContained( tileX, tileY, &contained );
+	if (contained.size() == 0) return;
+
+	// aggregate counts, preserving first-seen order
+	std::vector<std::pair<int,int>> counts;
+	for (int i=0; i<contained.size(); i++) {
+		int id = contained.getElementDirect(i);
+		if (id < 0) id = -id; // sub-container ids can arrive negated
+		bool found = false;
+		for (unsigned k=0; k<counts.size(); k++) {
+			if (counts[k].first == id) { counts[k].second++; found = true; break; }
+		}
+		if (!found) counts.push_back(std::make_pair(id, 1));
+	}
+
+	double scale = customFont->hetuwGetScaleFactor();
+	customFont->hetuwSetScaleFactor(scale * guiScale * getQolTextScale());
+	doublePair drawPos = { (double)mouseX + 20*guiScale, (double)mouseY - 40*guiScale };
+	char line[96];
+	const unsigned maxLines = 10;
+	for (unsigned k=0; k<counts.size() && k<maxLines; k++) {
+		ObjectRecord *o = getObject(counts[k].first);
+		if (o == NULL || o->description == NULL) continue;
+		char descr[64];
+		objGetDescrWithoutHashtag(o->description, descr, sizeof(descr));
+		char upper[64];
+		strToUpper(descr, upper, sizeof(upper));
+		snprintf(line, sizeof(line), "%d X %s", counts[k].second, upper);
+		drawPos = drawLeftTextWithBckgr(drawPos, line, 1, 1, 1);
+	}
+	if (counts.size() > maxLines) {
+		snprintf(line, sizeof(line), "+%d MORE", (int)(counts.size() - maxLines));
+		drawLeftTextWithBckgr(drawPos, line, 0.7, 0.7, 0.7);
+	}
+	customFont->hetuwSetScaleFactor(scale);
+}
+
+// YummyLife: hovering a multi-use object shows how many uses are left
+// (use-dummy index is client-side data that vanilla never displays)
+void HetuwMod::drawUsesRemaining() {
+	int mouseX, mouseY;
+	livingLifePage->hetuwGetMouseXY( mouseX, mouseY );
+	int tileX = round( mouseX/(float)CELL_D );
+	int tileY = round( mouseY/(float)CELL_D );
+	int objId = livingLifePage->hetuwGetObjId( tileX, tileY );
+	if (objId <= 0) return;
+	ObjectRecord *o = getObject(objId);
+	if (o == NULL) return;
+
+	int remaining = -1;
+	int total = -1;
+	if (o->isUseDummy) {
+		ObjectRecord *parent = getObject(o->useDummyParent);
+		if (parent == NULL) return;
+		total = parent->numUses;
+		remaining = o->thisUseDummyIndex + 1; // dummy_1 (index 0) = 1 use left
+	} else if (o->numUses > 1) {
+		total = o->numUses;
+		remaining = total;
+	}
+	if (total <= 1 || remaining < 0) return;
+
+	char sBuf[32];
+	snprintf(sBuf, sizeof(sBuf), "%d/%d USES", remaining, total);
+
+	double scale = customFont->hetuwGetScaleFactor();
+	customFont->hetuwSetScaleFactor(scale * guiScale * getQolTextScale());
+	doublePair drawPos = { (double)mouseX + 20*guiScale, (double)mouseY + 30*guiScale };
+	float ratio = remaining / (float)total;
+	if (ratio > 0.5) drawLeftTextWithBckgr(drawPos, sBuf, 0.3, 1, 0.3);
+	else if (remaining > 1) drawLeftTextWithBckgr(drawPos, sBuf, 1, 0.9, 0.3);
+	else drawLeftTextWithBckgr(drawPos, sBuf, 1, 0.4, 0.3);
+	customFont->hetuwSetScaleFactor(scale);
+}
+
+// YummyLife: warn when the family line is in danger (checked every ~2 s)
+void HetuwMod::stepFamilySurvivalCheck() {
+	if (!ourLiveObject || !gameObjects) return;
+	if (ourLiveObject->lineageEveID <= 0) return;
+	if (stepCount % 120 != 0) return;
+
+	int familyCount = 0;
+	int fertile = 0;
+	LiveObject *lastFertile = NULL;
+	for (int i=0; i<gameObjects->size(); i++) {
+		LiveObject *o = gameObjects->getElement(i);
+		if (o->lineageEveID != ourLiveObject->lineageEveID) continue;
+		if (o->finalAgeSet) continue; // dead
+		familyCount++;
+		ObjectRecord *d = getObject(o->displayID);
+		if (d != NULL && !d->male) {
+			double age = livingLifePage->hetuwGetAge(o);
+			if (age >= 14 && age < 40) {
+				fertile++;
+				lastFertile = o;
+			}
+		}
+	}
+	// solo Eve: nothing to announce
+	if (familyCount < 2) {
+		lastFertileCount = fertile;
+		return;
+	}
+	if (lastFertileCount != -1 && fertile < lastFertileCount && fertile <= 1) {
+		if (fertile == 0) {
+			YummyLife::Pings::familyAlert("NO FERTILE WOMEN LEFT IN YOUR FAMILY");
+		} else if (lastFertile == ourLiveObject) {
+			YummyLife::Pings::familyAlert("YOU ARE THE LAST FERTILE WOMAN");
+		} else {
+			char firstName[48];
+			if (lastFertile->name != NULL) removeLastName(firstName, lastFertile->name);
+			else snprintf(firstName, sizeof(firstName), "A NAMELESS WOMAN");
+			char msg[64];
+			snprintf(msg, sizeof(msg), "%s IS YOUR LAST FERTILE WOMAN", firstName);
+			YummyLife::Pings::familyAlert(msg);
+		}
+	}
+	lastFertileCount = fertile;
+}
+
+// YummyLife baby feed timers: the server never shares other players' hunger,
+// but feeding events ARE visible: justAte in PUs, nursing while held by a
+// fertile woman, and babies are born full. Track "seconds since last fed".
+
+// called from the PU handler whenever any player is seen eating
+void HetuwMod::onPlayerJustAte(int playerID) {
+	if (babyLastFedTime.find(playerID) != babyLastFedTime.end()) {
+		babyLastFedTime[playerID] = game_getCurrentTime();
+	}
+}
+
+void HetuwMod::stepBabyFeedTimers() {
+	if (!gameObjects) return;
+	if (stepCount % 15 != 0) return;
+	double now = game_getCurrentTime();
+	for (int i=0; i<gameObjects->size(); i++) {
+		LiveObject *o = gameObjects->getElement(i);
+		double age = livingLifePage->hetuwGetAge(o);
+		if (age >= 5 || o->finalAgeSet) {
+			babyLastFedTime.erase(o->id);
+			continue;
+		}
+		if (o->heldByAdultID > 0) {
+			LiveObject *holder = livingLifePage->getLiveObject(o->heldByAdultID);
+			if (holder != NULL) {
+				ObjectRecord *d = getObject(holder->displayID);
+				double hAge = livingLifePage->hetuwGetAge(holder);
+				if (d != NULL && !d->male && hAge >= 14 && hAge < 40) {
+					babyLastFedTime[o->id] = now; // being nursed
+					continue;
+				}
+			}
+		}
+		// first sighting: babies are born full
+		if (babyLastFedTime.find(o->id) == babyLastFedTime.end())
+			babyLastFedTime[o->id] = now;
+	}
+}
+
+void HetuwMod::drawBabyFeedTimers() {
+	if (babyLastFedTime.empty()) return;
+	double now = game_getCurrentTime();
+	float ts = getQolTextScale();
+	for (auto &p : babyLastFedTime) {
+		LiveObject *o = livingLifePage->getLiveObject(p.first);
+		if (o == NULL) continue;
+		if (o->heldByAdultID > 0) continue; // being carried right now
+		if (o->hide || o->outOfRange || !o->allSpritesLoaded) continue;
+
+		int secs = (int)(now - p.second);
+		if (secs < 0) secs = 0;
+		char sBuf[16];
+		if (secs > 99) snprintf(sBuf, sizeof(sBuf), "99+S");
+		else snprintf(sBuf, sizeof(sBuf), "%dS", secs);
+
+		doublePair pos;
+		pos.x = o->currentPos.x * CELL_D;
+		pos.y = o->currentPos.y * CELL_D - 30;
+		float w = livingLifePage->hetuwMeasureScaledHandwritingFont( sBuf, ts );
+		setDrawColor( 0, 0, 0, 0.7 );
+		drawRect( pos, w/2 + 4*ts, 13*ts );
+		if (secs < 20) setDrawColor( 0.3, 1, 0.3, 1 );
+		else if (secs < 40) setDrawColor( 1, 0.9, 0.3, 1 );
+		else setDrawColor( 1, 0.3, 0.3, 1 );
+		livingLifePage->hetuwDrawScaledHandwritingFont( sBuf, pos, ts, alignCenter );
+	}
+}
+
+// YummyLife: indented tree of living genetic family, linked by mother
+void HetuwMod::drawKinTree() {
+	if (!gameObjects || !ourLiveObject) return;
+
+	std::vector<LiveObject*> family;
+	for (int i=0; i<gameObjects->size(); i++) {
+		LiveObject *o = gameObjects->getElement(i);
+		if (o == ourLiveObject || o->isGeneticFamily || o->relationName != NULL)
+			family.push_back(o);
+	}
+	if (family.empty()) return;
+
+	float ts = getQolTextScale();
+	double scale = customFont->hetuwGetScaleFactor();
+	customFont->hetuwSetScaleFactor(scale * guiScale * ts);
+
+	doublePair basePos = lastScreenViewCenter;
+	basePos.x -= viewWidth/2 - 40*guiScale;
+	basePos.y += viewHeight/2 - 160*guiScale;
+	basePos = drawLeftTextWithBckgr(basePos, "FAMILY TREE", 1, 1, 0.4);
+
+	// roots: members whose mother is not a living family member
+	std::vector<std::pair<LiveObject*,int>> stack; // player, depth
+	for (int i=(int)family.size()-1; i>=0; i--) {
+		LiveObject *o = family[i];
+		int motherID = o->lineage.size() > 0 ? o->lineage.getElementDirect(0) : -1;
+		bool motherAlive = false;
+		for (unsigned k=0; k<family.size(); k++) {
+			if (family[k]->id == motherID) { motherAlive = true; break; }
+		}
+		if (!motherAlive) stack.push_back(std::make_pair(o, 0));
+	}
+
+	int linesDrawn = 0;
+	const int maxLines = 28;
+	char line[96];
+	while (!stack.empty()) {
+		LiveObject *o = stack.back().first;
+		int depth = stack.back().second;
+		stack.pop_back();
+
+		if (linesDrawn >= maxLines) continue;
+		linesDrawn++;
+
+		char firstName[48];
+		if (o->name != NULL) removeLastName(firstName, o->name);
+		else snprintf(firstName, sizeof(firstName), "NAMELESS");
+		int age = (int)livingLifePage->hetuwGetAge(o);
+		if (o == ourLiveObject)
+			snprintf(line, sizeof(line), "%s %d (YOU)", firstName, age);
+		else
+			snprintf(line, sizeof(line), "%s %d", firstName, age);
+
+		float color[3] = { 1, 1, 1 };
+		if (o != ourLiveObject) getRelationNameColor(o->relationName, color);
+
+		doublePair linePos = basePos;
+		linePos.x += depth * 24 * guiScale * ts;
+		basePos.y = drawLeftTextWithBckgr(linePos, line, color[0], color[1], color[2]).y;
+
+		// push children (their mother is this player), youngest drawn last
+		for (int k=(int)family.size()-1; k>=0; k--) {
+			LiveObject *c = family[k];
+			if (c->lineage.size() > 0 &&
+					c->lineage.getElementDirect(0) == o->id) {
+				stack.push_back(std::make_pair(c, depth+1));
+			}
+		}
+	}
+	customFont->hetuwSetScaleFactor(scale);
 }
 
 void HetuwMod::drawHungerWarning() {

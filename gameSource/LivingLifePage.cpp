@@ -3103,6 +3103,27 @@ int LivingLifePage::hetuwGetObjId( int tileX, int tileY ) {
 	return mMap[i];
 }
 
+// YummyLife: flat list of contained (and sub-contained) item ids on a tile
+void LivingLifePage::hetuwGetContained( int tileX, int tileY,
+                                        SimpleVector<int> *out ) {
+	int mapX = tileX - mMapOffsetX + mMapD / 2;
+	int mapY = tileY - mMapOffsetY + mMapD / 2;
+	int i = mapY * mMapD + mapX;
+	if (i < 0 || i >= mMapD*mMapD) return;
+
+	for( int c=0; c<mMapContainedStacks[i].size(); c++ ) {
+		out->push_back( mMapContainedStacks[i].getElementDirect( c ) );
+
+		if( c < mMapSubContainedStacks[i].size() ) {
+			SimpleVector<int> *sub =
+				mMapSubContainedStacks[i].getElement( c );
+			for( int s=0; s<sub->size(); s++ ) {
+				out->push_back( sub->getElementDirect( s ) );
+				}
+			}
+		}
+}
+
 static Image *expandToPowersOfTwoWhite( Image *inImage ) {
     
     int w = 1;
@@ -15549,7 +15570,7 @@ void LivingLifePage::step() {
             
             if( numRead == 2 && foodID != -1 ) {
                 setNewCraving( foodID, bonus );
-                HetuwMod::onCravingReport(foodID);
+                HetuwMod::onCravingReport(foodID, bonus);
                 }
             }
         else if( type == GHOST ) {
@@ -19126,8 +19147,13 @@ void LivingLifePage::step() {
                         char groundSoundPlayed = false;
                         
 
-                        if( justAte && 
-                            o.id != ourID && 
+                        // YummyLife: feed times for the baby feed timers
+                        if( justAte ) {
+                            HetuwMod::onPlayerJustAte( existing->id );
+                            }
+
+                        if( justAte &&
+                            o.id != ourID &&
                             existing->holdingID == oldHeld ) {
                             // seems like this PU is about player being
                             // fed by someone else
@@ -21314,6 +21340,19 @@ void LivingLifePage::step() {
                                     delete [] phexSpeech;
                                     }
 
+                                // YummyLife: chat scrollback + attention ping
+                                // when another player's speech mentions us
+                                YummyLife::ChatLog::add(
+                                    existing->name,
+                                    existing->currentSpeech,
+                                    existing->id == ourID );
+                                if( existing->id != ourID ) {
+                                    YummyLife::Pings::onPlayerSays(
+                                        existing->id,
+                                        existing->currentSpeech,
+                                        curseFlag );
+                                    }
+
                                 double curTime = game_getCurrentTime();
                                 
                                 existing->speechFade = 1.0*fadeMultiplier;
@@ -21565,6 +21604,9 @@ void LivingLifePage::step() {
                                             }
 
                                         if( personID != -1 && baby) {
+                                            // YummyLife: our baby was born
+                                            YummyLife::Pings::onBabyBorn();
+
                                             LiveObject *babyO =
                                                 getLiveObject( personID );
                                             if( babyO != NULL ) {

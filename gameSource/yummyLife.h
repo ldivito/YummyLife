@@ -139,6 +139,72 @@ class YummyLife {
                 static bool complete(const char* email, const char* hashedChallenge); // Completes the login process with the challenge response
         };
 
+        // Chat scrollback: history of recent nearby speech, toggled with a key
+        class ChatLog {
+            struct Entry {
+                std::string name;
+                std::string text;
+            };
+            static std::vector<Entry> entries;
+
+            public:
+                static bool bShow;
+                static void add(const char* speakerName, const char* text, bool isSelf);
+                static void draw();     // call from livingLifeDraw when bShow
+                static void newLife();
+        };
+
+        // Attention pings: sound + screen flash when something needs the
+        // player's attention (name mentioned, baby born, got cursed)
+        class Pings {
+            static SoundSpriteHandle chimeSound;
+            static SoundSpriteHandle curseSound;
+
+            static double flashStartTime;   // <= 0 when no flash active
+            static float flashColor[3];
+            static double lastNamePingTime;
+            static double lastBabyPingTime;
+            static double lastCursePingTime;
+            static int lastOwnCurseLevel;   // -1 = unknown (no CU seen yet this life)
+            static double lastAgeSeen;      // -1 = unknown (first update records only)
+
+            static char milestoneMsg[64];   // on-screen label for age milestones
+            static double milestoneMsgTime;
+
+            static void cursePing();
+            static void agePing(const char* msg);
+            static void labelPing(const char* msg, bool curseSound,
+                    float r, float g, float b);
+
+            static double lastAfkReplyTime;
+
+            static bool speechMentionsUs(const char* speech);
+            static void playChime(bool curse);
+            static void flash(float r, float g, float b);
+
+            public:
+                static bool bEnabled;
+                static bool bOnNameMention;
+                static bool bOnBabyBorn;
+                static bool bOnCursed;
+                static bool bOnAgeMilestone;
+                static bool bOnFamilyDying;
+                static bool bAfkAutoReply;
+                static bool bFlashScreen;
+
+                // family-survival warning (called from HetuwMod)
+                static void familyAlert(const char* msg);
+
+                // speakerID != ourID is checked by the caller
+                static void onPlayerSays(int speakerID, const char* speech, int curseFlag);
+                static void onBabyBorn();
+                static void onSelfCurseLevel(int curseLevel);
+                static void stepAge(double age, char gender);
+                static void newLife();
+                static void draw();     // flash overlay, call from livingLifeDraw
+                static void cleanUpSounds();
+        };
+
         static void cleanUp();
         static void takingScreenshot();
 
