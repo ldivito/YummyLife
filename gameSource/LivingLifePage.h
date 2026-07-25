@@ -612,6 +612,10 @@ class LivingLifePage : public GamePage, public ActionListener {
 		// YummyLife: flat list of items inside the container on this tile
 		// (top-level and sub-contained), empty if none
 		void hetuwGetContained( int tileX, int tileY, SimpleVector<int> *out );
+		// YummyLife: stage an action into the pending slot exactly as a
+		// world click does (road-speed tweak included)
+		void hetuwStageAction( const char *inMessage,
+		                       int inClickDestX, int inClickDestY );
 		void hetuwClickMove( float x, float y );
 		double hetuwGetAge( LiveObject *inObj );
 		void hetuwGetStringAge( char* str, LiveObject *inObj );

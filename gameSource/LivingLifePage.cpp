@@ -3074,6 +3074,47 @@ void LivingLifePage::hetuwSetNextActionMessage(const char* msg, int x, int y) {
 	nextActionMessageToSend = autoSprintf( "%s", msg );
 }
 
+void LivingLifePage::hetuwStageAction( const char *inMessage,
+                                       int inClickDestX, int inClickDestY ) {
+	LiveObject *ourLiveObject = getOurLiveObject();
+	if( ourLiveObject == NULL ) return;
+
+	if( nextActionMessageToSend != NULL ) {
+		delete [] nextActionMessageToSend;
+		nextActionMessageToSend = NULL;
+		}
+
+	nextActionMessageToSend = stringDuplicate( inMessage );
+
+	int trueClickDestX = inClickDestX;
+	int trueClickDestY = inClickDestY;
+
+	int mapX = inClickDestX - mMapOffsetX + mMapD / 2;
+	int mapY = inClickDestY - mMapOffsetY + mMapD / 2;
+
+	if( mapY >= 0 && mapY < mMapD &&
+		mapX >= 0 && mapX < mMapD ) {
+
+		int mapI = mapY * mMapD + mapX;
+
+		if( mMapMoveSpeeds[ mapI ] > 0 ) {
+			trueClickDestX =
+				lrint( inClickDestX + mMapMoveOffsets[mapI].x );
+			trueClickDestY =
+				lrint( inClickDestY + mMapMoveOffsets[mapI].y );
+			}
+		}
+
+	ourLiveObject->actionTargetX = inClickDestX;
+	ourLiveObject->actionTargetY = inClickDestY;
+
+	ourLiveObject->actionTargetTweakX = trueClickDestX - inClickDestX;
+	ourLiveObject->actionTargetTweakY = trueClickDestY - inClickDestY;
+
+	playerActionTargetX = inClickDestX;
+	playerActionTargetY = inClickDestY;
+	}
+
 bool LivingLifePage::hetuwNextActionIs(const char *action) {
 	if (nextActionMessageToSend == NULL)
 		return false;
@@ -27083,37 +27124,14 @@ void LivingLifePage::pointerDown( float inX, float inY ) {
             
             if( send ) {
                 // queue this until after we are done moving, if we are
-                nextActionMessageToSend = 
+                char *queuedMessage =
                     autoSprintf( "%s %d %d%s#", action,
-                                 sendX( clickDestX ), 
+                                 sendX( clickDestX ),
                                  sendY( clickDestY ), extra );
-                
-                int trueClickDestX = clickDestX;
-                int trueClickDestY = clickDestY;
-                
-                if( mapY >= 0 && mapY < mMapD &&
-                    mapX >= 0 && mapX < mMapD ) {
-                    
-                    int mapI = mapY * mMapD + mapX;
-                    
-                    if( mMapMoveSpeeds[ mapI ] > 0 ) {        
-                        
-                        trueClickDestX = 
-                            lrint( clickDestX + mMapMoveOffsets[mapI].x );
-                        trueClickDestY = 
-                            lrint( clickDestY + mMapMoveOffsets[mapI].y );
-                        }
-                    }
 
-                ourLiveObject->actionTargetX = clickDestX;
-                ourLiveObject->actionTargetY = clickDestY;
+                hetuwStageAction( queuedMessage, clickDestX, clickDestY );
 
-                ourLiveObject->actionTargetTweakX = trueClickDestX - clickDestX;
-                ourLiveObject->actionTargetTweakY = trueClickDestY - clickDestY;
-                
-
-                playerActionTargetX = clickDestX;
-                playerActionTargetY = clickDestY;
+                delete [] queuedMessage;
                 }
 
             delete [] extra;
