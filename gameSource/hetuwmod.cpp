@@ -5797,6 +5797,24 @@ doublePair HetuwMod::drawLeftTextWithBckgr(doublePair pos, const char* text, flo
 	return pos;
 }
 
+// YummyLife: the vanilla HUD panel art is 60 tall, measured up from the bottom
+// of the view. The temp arrow is drawn at (centre.y - 319 - panelOffsetY), and
+// panelOffsetY is viewHeight/2 - 360, so the arrow sits 360-319 above that
+// bottom edge -- inside the panel. Our readout goes one line further up, which
+// puts it clear of the panel but into the strip minitech anchors its crafting
+// guide to, hence getBottomHudClearance() below.
+static const float hudPanelHeight = 60;
+static const float tempArrowAboveBottom = 360 - 319;
+static const float tempReadoutRise = 44;
+
+float HetuwMod::getBottomHudClearance() {
+	if (!bDrawTempReadout || livingLifePage == NULL) return hudPanelHeight;
+	float halfText = livingLifePage->hetuwGetScaledHandwritingFontHeight( getQolTextScale() ) / 2;
+	float readoutTop = tempArrowAboveBottom + tempReadoutRise + halfText + 4;
+	if (readoutTop < hudPanelHeight) return hudPanelHeight;
+	return readoutTop;
+}
+
 // YummyLife: numeric temperature + label above the vanilla temp meter
 void HetuwMod::drawTempReadout() {
 	float heat = ourLiveObject->heat;
@@ -5814,8 +5832,8 @@ void HetuwMod::drawTempReadout() {
 	// same anchor as the vanilla temperature arrow, one line above it
 	doublePair drawPos = lastScreenViewCenter;
 	drawPos.x += 546;
-	drawPos.y -= 319 + panelOffsetY;
-	drawPos.y += 44;
+	drawPos.y -= 360 - tempArrowAboveBottom + panelOffsetY;
+	drawPos.y += tempReadoutRise;
 	livingLifePage->hetuwDrawScaledHandwritingFont( sBuf, drawPos, getQolTextScale(), alignCenter );
 }
 

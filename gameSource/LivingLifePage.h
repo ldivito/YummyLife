@@ -600,6 +600,7 @@ class LivingLifePage : public GamePage, public ActionListener {
 		double hetuwMeasureStringHandwritingFont(const char* str);
 		void hetuwDrawScaledHandwritingFont( const char* str, doublePair drawPos, double customScale, TextAlignment align = alignLeft  );
 		double hetuwMeasureScaledHandwritingFont(const char* str, double customScale );
+		double hetuwGetScaledHandwritingFontHeight(double customScale );
 		void hetuwDrawGraveProfiles();
 		void yumAutoRequestGraveAt( int worldX, int worldY );
 		GraveInfo *yumGetGraveAt( int worldX, int worldY );

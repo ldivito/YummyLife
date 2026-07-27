@@ -515,6 +515,11 @@ public:
 		return qolTextScale;
 	}
 
+	// YummyLife: height of the strip above the bottom of the view that the HUD
+	// panel and our own readouts drawn over it occupy. Panels anchored to the
+	// bottom of the screen (minitech's crafting guide) must clear this.
+	static float getBottomHudClearance();
+
 	// YummyLife: baby feed timers
 	static bool bDrawBabyFeedTimers;
 	static void onPlayerJustAte(int playerID);
