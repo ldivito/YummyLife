@@ -1447,10 +1447,7 @@ static double timeLastMessageSent = 0;
 void LivingLifePage::sendToServerSocket( char *inMessage ) {
     timeLastMessageSent = game_getCurrentTime();
     
-    // GPS sends thousands of STATUE messages per minute, don't spam log with them
-    if (!HIDE_STATUE_LOGS || strncmp(inMessage, "STATUE", 6) != 0) {
-        printf( "Sending message to server: %s\n", inMessage );
-    }
+    printf( "Sending message to server: %s\n", inMessage );
 
     if( mServerSocket == -1 ) {
         printf( "Server socket already closed, skipping sending message: %s\n",
@@ -3069,6 +3066,9 @@ void LivingLifePage::hetuwSetNextActionMessage(const char* msg, int x, int y) {
 
 	playerActionTargetX = x;
 	playerActionTargetY = y;
+
+    applyReceiveOffset(&playerActionTargetX, &playerActionTargetY);
+
 	playerActionTargetNotAdjacent = true;
 	nextActionEating = false;
 	nextActionMessageToSend = autoSprintf( "%s", msg );
@@ -28388,15 +28388,6 @@ void LivingLifePage::keyDown( unsigned char inASCII ) {
                                         setSignal( "tutorial" );
                                         }
                                     }
-                                }
-                            else if( commandTyped( typedText, "/SUICIDE" ) ) {
-                                // YummyLife mod - server allows us to use 'kill' on ourselves
-                                char * killMessage = autoSprintf( "KILL %d %d %d#",
-                                    sendX( ourLiveObject->id ),
-                                    sendY( ourLiveObject->id ),
-                                    ourLiveObject->id );
-                                sendToServerSocket( killMessage );
-                                delete [] killMessage;
                                 }
                             else if (commandTyped( typedText, "/GPS" ) ) {
                                 GPS::createGPSHomeMarker(); // recreate marker if deleted
