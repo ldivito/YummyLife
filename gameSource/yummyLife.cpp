@@ -186,6 +186,7 @@ void YummyLife::cleanUp() {
     if(screenshotSound != NULL)
         freeSoundSprite(screenshotSound);
     Pings::cleanUpSounds();
+    Paper::cleanUp();
 }
 
 void YummyLife::takingScreenshot() {
@@ -573,6 +574,101 @@ void YummyLife::Pings::draw() {
 void YummyLife::Pings::cleanUpSounds() {
     if (chimeSound != NULL) freeSoundSprite(chimeSound);
     if (curseSound != NULL) freeSoundSprite(curseSound);
+}
+
+
+// ---------------------------------------------------------------------------
+// YummyLife::Paper — vanilla paper-style overlay backgrounds
+// ---------------------------------------------------------------------------
+
+SpriteHandle YummyLife::Paper::notePaperSprite = NULL;
+SpriteHandle YummyLife::Paper::hintSheetSprite = NULL;
+bool YummyLife::Paper::triedLoad = false;
+
+const float YummyLife::Paper::INK[3]        = { 0.13, 0.11, 0.09 };
+const float YummyLife::Paper::INK_FADED[3]  = { 0.42, 0.38, 0.33 };
+const float YummyLife::Paper::INK_RED[3]    = { 0.55, 0.14, 0.12 };
+const float YummyLife::Paper::INK_GREEN[3]  = { 0.20, 0.42, 0.16 };
+const float YummyLife::Paper::INK_BLUE[3]   = { 0.20, 0.33, 0.55 };
+const float YummyLife::Paper::INK_ORANGE[3] = { 0.72, 0.42, 0.10 };
+const float YummyLife::Paper::INK_PURPLE[3] = { 0.48, 0.18, 0.50 };
+
+void YummyLife::Paper::init() {
+    if (triedLoad) return;
+    triedLoad = true;
+    notePaperSprite = loadSprite( "notePaper.tga", false );
+    hintSheetSprite = loadSprite( "hintSheet1.tga", false );
+}
+
+void YummyLife::Paper::cleanUp() {
+    if (notePaperSprite != NULL) { freeSprite(notePaperSprite); notePaperSprite = NULL; }
+    if (hintSheetSprite != NULL) { freeSprite(hintSheetSprite); hintSheetSprite = NULL; }
+    triedLoad = false;
+}
+
+// parchment-tinted rect with a thin ink border: the C-fallback
+void YummyLife::Paper::parchmentRect(doublePair center, float halfW, float halfH) {
+    setDrawColor( 0.93, 0.89, 0.78, 0.96 );
+    drawRect( center, halfW, halfH );
+    setDrawColor( 0.36, 0.30, 0.24, 1 );
+    float t = 2;
+    doublePair p = center;
+    p.y = center.y + halfH; drawRect( p, halfW, t );
+    p.y = center.y - halfH; drawRect( p, halfW, t );
+    p = center;
+    p.x = center.x + halfW; drawRect( p, t, halfH );
+    p.x = center.x - halfW; drawRect( p, t, halfH );
+}
+
+void YummyLife::Paper::drawCard(doublePair center, float contentW, float contentH) {
+    init();
+    // torn edges make the outer ~90x60 of notePaper unusable for text
+    float zoom = (contentW + 90) / 512.0f;
+    float zoomH = (contentH + 60) / 256.0f;
+    if (zoomH > zoom) zoom = zoomH;
+    if (zoom < 0.15f) zoom = 0.15f;
+    if (notePaperSprite != NULL && zoom <= 2.0f) {
+        setDrawColor( 1, 1, 1, 1 );
+        drawSprite( notePaperSprite, center, zoom );
+    } else {
+        parchmentRect( center, contentW/2 + 14, contentH/2 + 10 );
+    }
+}
+
+void YummyLife::Paper::drawSheet(doublePair center, float contentW, float contentH) {
+    init();
+    float zoom = (contentW + 90) / 512.0f;
+    float zoomH = (contentH + 60) / 256.0f;
+    if (zoomH > zoom) zoom = zoomH;
+    if (notePaperSprite != NULL && zoom <= 4.0f) {
+        setDrawColor( 1, 1, 1, 1 );
+        drawSprite( notePaperSprite, center, zoom );
+    } else {
+        parchmentRect( center, contentW/2 + 20, contentH/2 + 14 );
+    }
+}
+
+doublePair YummyLife::Paper::drawTopStrip(float slide, float contentW) {
+    init();
+    float zoom = (contentW + 160) / 1024.0f;
+    if (zoom < 0.45f) zoom = 0.45f;
+    float stripH = 128 * zoom;
+    // vanilla-style: the sheet hangs from the top edge, sliding down until
+    // ~70% of it is visible
+    float visible = stripH * 0.7f * slide;
+    doublePair pos = lastScreenViewCenter;
+    pos.y += HetuwMod::viewHeight/2 + stripH/2 - visible;
+    if (hintSheetSprite != NULL) {
+        setDrawColor( 1, 1, 1, 1 );
+        drawSprite( hintSheetSprite, pos, zoom );
+    } else {
+        doublePair fpos = pos;
+        parchmentRect( fpos, contentW/2 + 40, stripH/2 );
+    }
+    doublePair textPos = pos;
+    textPos.x = lastScreenViewCenter.x;
+    textPos.y = lastScreenViewCenter.y + HetuwMod::viewHeight/2 - visible * 0.45f;
+    return textPos;
 }
 
 

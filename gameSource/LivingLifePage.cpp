@@ -150,6 +150,29 @@ double LivingLifePage::hetuwGetScaledHandwritingFontHeight(double customScale) {
 	return r;
 }
 
+void LivingLifePage::hetuwDrawScaledPencilFont(const char* str, doublePair drawPos, double customScale, TextAlignment align ) {
+	double scale = pencilFont->hetuwGetScaleFactor();
+	pencilFont->hetuwSetScaleFactor(scale * customScale);
+	pencilFont->drawString( str, drawPos, align );
+	pencilFont->hetuwSetScaleFactor(scale);
+}
+
+double LivingLifePage::hetuwMeasureScaledPencilFont(const char* str, double customScale) {
+	double scale = pencilFont->hetuwGetScaleFactor();
+	pencilFont->hetuwSetScaleFactor(scale * customScale);
+	double r = pencilFont->measureString( str );
+	pencilFont->hetuwSetScaleFactor(scale);
+	return r;
+}
+
+double LivingLifePage::hetuwGetScaledPencilFontHeight(double customScale) {
+	double scale = pencilFont->hetuwGetScaleFactor();
+	pencilFont->hetuwSetScaleFactor(scale * customScale);
+	double r = pencilFont->getFontHeight();
+	pencilFont->hetuwSetScaleFactor(scale);
+	return r;
+}
+
 // YummyLife: Draw Phex LifeProfile labels on visible graves
 void LivingLifePage::hetuwDrawGraveProfiles() {
     if( !HetuwMod::bRequestLifeProfiles || HetuwMod::iDrawNames <= 0 ) return;

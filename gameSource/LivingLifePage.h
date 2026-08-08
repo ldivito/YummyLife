@@ -601,6 +601,9 @@ class LivingLifePage : public GamePage, public ActionListener {
 		void hetuwDrawScaledHandwritingFont( const char* str, doublePair drawPos, double customScale, TextAlignment align = alignLeft  );
 		double hetuwMeasureScaledHandwritingFont(const char* str, double customScale );
 		double hetuwGetScaledHandwritingFontHeight(double customScale );
+		void hetuwDrawScaledPencilFont( const char* str, doublePair drawPos, double customScale, TextAlignment align = alignLeft  );
+		double hetuwMeasureScaledPencilFont(const char* str, double customScale );
+		double hetuwGetScaledPencilFontHeight(double customScale );
 		void hetuwDrawGraveProfiles();
 		void yumAutoRequestGraveAt( int worldX, int worldY );
 		GraveInfo *yumGetGraveAt( int worldX, int worldY );

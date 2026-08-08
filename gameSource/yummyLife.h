@@ -5,6 +5,7 @@
 #include <string>
 
 #include "minorGems/game/game.h"
+#include "minorGems/game/gameGraphics.h"
 
 // Returns a translation of the key if avaliable, otherwise returns inDefault
 const char* translateWithDefault(const char* inTranslationKey, const char* inDefault = nullptr);
@@ -255,6 +256,38 @@ class YummyLife {
                 static void newLife();
                 static void draw();     // flash overlay, call from livingLifeDraw
                 static void cleanUpSounds();
+        };
+
+        // Vanilla paper-style UI kit: draws overlay backgrounds using the
+        // game's own notePaper/hintSheet art, with a procedural parchment
+        // fallback when a sprite can't stretch to the content gracefully.
+        class Paper {
+            static SpriteHandle notePaperSprite;   // 512x256
+            static SpriteHandle hintSheetSprite;   // 1024x128
+            static bool triedLoad;
+
+            static void init();  // lazy; safe to call every frame
+            static void parchmentRect(doublePair center, float halfW, float halfH);
+
+            public:
+                static const float INK[3];
+                static const float INK_FADED[3];
+                static const float INK_RED[3];
+                static const float INK_GREEN[3];
+                static const float INK_BLUE[3];
+                static const float INK_ORANGE[3];
+                static const float INK_PURPLE[3];
+
+                // paper card centred on pos, sized to hold contentW x contentH
+                // world units of text; draw it BEFORE the text
+                static void drawCard(doublePair center, float contentW, float contentH);
+                // large-panel variant (kin tree, chat log): bigger zoom clamp
+                static void drawSheet(doublePair center, float contentW, float contentH);
+                // hint-sheet strip sliding down from the top screen edge;
+                // slide 0 = hidden above edge, 1 = fully slid in.
+                // Returns the centre position to draw the strip's text at.
+                static doublePair drawTopStrip(float slide, float contentW);
+                static void cleanUp();
         };
 
         static void cleanUp();
