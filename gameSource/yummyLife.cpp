@@ -132,17 +132,10 @@ void YummyLife::livingLifeDraw(){
     ActionQueue::draw();
     if(AFK::isAFK()){
         double afkTs = HetuwMod::guiScale * 1.4;
-        float afkLineH = HetuwMod::livingLifePage->hetuwGetScaledPencilFontHeight(afkTs);
-        // draws one pencil-on-paper line and returns the position for the next line below it
-        auto drawAfkLine = [afkTs, afkLineH](doublePair pos, const char *text) -> doublePair {
-            float textWidth = HetuwMod::livingLifePage->hetuwMeasureScaledPencilFont(text, afkTs);
-            Paper::drawCard(pos, textWidth + 8*afkTs, afkLineH);
-            setDrawColor(Paper::INK_FADED[0], Paper::INK_FADED[1], Paper::INK_FADED[2], 1);
-            HetuwMod::livingLifePage->hetuwDrawScaledPencilFont(text, pos, afkTs, alignCenter);
-            pos.y -= afkLineH * 1.5;
-            return pos;
-        };
-	    doublePair drawPos = lastScreenViewCenter;
+        // sibling pattern: HetuwMod::drawHoverTooltip / drawUsesRemaining also
+        // size one card off a measured block of lines rather than per-line cards
+        float afkLineH = HetuwMod::livingLifePage->hetuwGetScaledPencilFontHeight(afkTs) * 1.15f;
+
         int afkDuration = HetuwMod::curStepSecondsSince1970 - AFK::getStartAfkTime();
         char afkDurationStr[50];
         if (afkDuration >= 60) {
@@ -152,18 +145,39 @@ void YummyLife::livingLifeDraw(){
         }
         char afkMessage[100];
         snprintf(afkMessage, sizeof(afkMessage), "You are AFK%s", afkDurationStr);
-        drawPos = drawAfkLine(drawPos, afkMessage);
         char timesEatenStr[50];
         snprintf(timesEatenStr, sizeof(timesEatenStr), "Eaten %d times", AFK::getTimesEaten());
-        drawPos = drawAfkLine(drawPos, timesEatenStr);
+
+        std::vector<std::string> afkLines;
+        afkLines.push_back(afkMessage);
+        afkLines.push_back(timesEatenStr);
         if(AFK::isEnabled()) {
-            drawPos = drawAfkLine(drawPos, "Status: Running");
+            afkLines.push_back("Status: Running");
         }else{
-            drawPos = drawAfkLine(drawPos, "Status: Disabled");
+            afkLines.push_back("Status: Disabled");
             if(AFK::getStatusMessage()) {
-                drawPos = drawAfkLine(drawPos, AFK::getStatusMessage());
+                afkLines.push_back(AFK::getStatusMessage());
             }
-            drawPos = drawAfkLine(drawPos, "Please turn AFK off, then on to re-enable");
+            afkLines.push_back("Please turn AFK off, then on to re-enable");
+        }
+
+        float maxW = 0;
+        for (unsigned k=0; k<afkLines.size(); k++) {
+            float w = HetuwMod::livingLifePage->hetuwMeasureScaledPencilFont(afkLines[k].c_str(), afkTs);
+            if (w > maxW) maxW = w;
+        }
+        float cardW = maxW, cardH = afkLines.size() * afkLineH;
+
+        doublePair firstLinePos = lastScreenViewCenter;
+        doublePair cardCenter = firstLinePos;
+        cardCenter.y = firstLinePos.y - cardH/2 + afkLineH/2;
+        Paper::drawCard(cardCenter, cardW, cardH);
+
+        setDrawColor(Paper::INK_FADED[0], Paper::INK_FADED[1], Paper::INK_FADED[2], 1);
+        doublePair drawPos = firstLinePos;
+        for (unsigned k=0; k<afkLines.size(); k++) {
+            HetuwMod::livingLifePage->hetuwDrawScaledPencilFont(afkLines[k].c_str(), drawPos, afkTs, alignCenter);
+            drawPos.y -= afkLineH;
         }
     }
 }
