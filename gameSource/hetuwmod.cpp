@@ -5812,10 +5812,10 @@ void HetuwMod::drawTempReadout() {
 	char sBuf[32];
 	snprintf(sBuf, sizeof(sBuf), "%d%% %s", pct, label);
 	doublePair drawPos = lastScreenViewCenter;
-	drawPos.x += 520;
-	drawPos.y -= viewHeight/2 - 25;
+	drawPos.x += 546;
+	drawPos.y -= viewHeight/2 - 44;
 	setDrawColor( 0, 0, 0, 1 );
-	livingLifePage->hetuwDrawScaledHandwritingFont( sBuf, drawPos, 0.72, alignRight );
+	livingLifePage->hetuwDrawScaledHandwritingFont( sBuf, drawPos, 0.72, alignCenter );
 }
 
 // YummyLife: hovering a container lists its contents next to the cursor
@@ -5875,7 +5875,7 @@ void HetuwMod::drawContainerPeek() {
 	for (unsigned k=0; k<lines.size(); k++) {
 		FloatColor *txtColor = lineIsMore[k] ? &grayColor : &whiteColor;
 		livingLifePage->drawChalkBackgroundString( pos, lines[k].c_str(), 1.0, 100000.0, NULL, -1, &bgColor, txtColor, true );
-		pos.y -= 20*guiScale;
+		pos.y -= 34*guiScale;
 	}
 }
 
