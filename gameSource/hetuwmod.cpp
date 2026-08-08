@@ -3217,9 +3217,8 @@ void HetuwMod::drawPlayerNames( LiveObject* player ) {
 		doublePair cPos = playerNamePos;
 		cPos.y += 26;
 		float cWidth = livingLifePage->hetuwMeasureScaledHandwritingFont( cBuf, ts );
-		setDrawColor( 0, 0, 0, 0.8 );
-		drawRect( cPos, cWidth/2 + 4*ts, 13*ts );
-		setDrawColor( 1, 0.2, 0.2, 1 );
+		YummyLife::Paper::drawCard( cPos, cWidth + 8*ts, 26*ts );
+		setDrawColor( YummyLife::Paper::INK_RED[0], YummyLife::Paper::INK_RED[1], YummyLife::Paper::INK_RED[2], 1 );
 		livingLifePage->hetuwDrawScaledHandwritingFont( cBuf, cPos, ts, alignCenter );
 	}
 
@@ -6074,11 +6073,12 @@ void HetuwMod::drawBabyFeedTimers() {
 		pos.x = o->currentPos.x * CELL_D;
 		pos.y = o->currentPos.y * CELL_D - 30;
 		float w = livingLifePage->hetuwMeasureScaledHandwritingFont( sBuf, ts );
-		setDrawColor( 0, 0, 0, 0.7 );
-		drawRect( pos, w/2 + 4*ts, 13*ts );
-		if (secs < 20) setDrawColor( 0.3, 1, 0.3, 1 );
-		else if (secs < 40) setDrawColor( 1, 0.9, 0.3, 1 );
-		else setDrawColor( 1, 0.3, 0.3, 1 );
+		YummyLife::Paper::drawCard( pos, w + 8*ts, 26*ts );
+		const float *c;
+		if (secs < 20) c = YummyLife::Paper::INK_GREEN;
+		else if (secs < 40) c = YummyLife::Paper::INK_ORANGE;
+		else c = YummyLife::Paper::INK_RED;
+		setDrawColor( c[0], c[1], c[2], 1 );
 		livingLifePage->hetuwDrawScaledHandwritingFont( sBuf, pos, ts, alignCenter );
 	}
 }

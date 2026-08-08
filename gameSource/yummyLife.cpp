@@ -131,9 +131,17 @@ void YummyLife::livingLifeDraw(){
     Pings::draw();
     ActionQueue::draw();
     if(AFK::isAFK()){
-        HetuwFont *customFont = HetuwMod::customFont;
-        double scale = customFont->hetuwGetScaleFactor();
-	    customFont->hetuwSetScaleFactor(scale * HetuwMod::guiScale * 1.4);
+        double afkTs = HetuwMod::guiScale * 1.4;
+        float afkLineH = HetuwMod::livingLifePage->hetuwGetScaledPencilFontHeight(afkTs);
+        // draws one pencil-on-paper line and returns the position for the next line below it
+        auto drawAfkLine = [afkTs, afkLineH](doublePair pos, const char *text) -> doublePair {
+            float textWidth = HetuwMod::livingLifePage->hetuwMeasureScaledPencilFont(text, afkTs);
+            Paper::drawCard(pos, textWidth + 8*afkTs, afkLineH);
+            setDrawColor(Paper::INK_FADED[0], Paper::INK_FADED[1], Paper::INK_FADED[2], 1);
+            HetuwMod::livingLifePage->hetuwDrawScaledPencilFont(text, pos, afkTs, alignCenter);
+            pos.y -= afkLineH * 1.5;
+            return pos;
+        };
 	    doublePair drawPos = lastScreenViewCenter;
         int afkDuration = HetuwMod::curStepSecondsSince1970 - AFK::getStartAfkTime();
         char afkDurationStr[50];
@@ -144,20 +152,19 @@ void YummyLife::livingLifeDraw(){
         }
         char afkMessage[100];
         snprintf(afkMessage, sizeof(afkMessage), "You are AFK%s", afkDurationStr);
-        drawPos = HetuwMod::drawCustomTextWithBckgr(drawPos, afkMessage);
+        drawPos = drawAfkLine(drawPos, afkMessage);
         char timesEatenStr[50];
         snprintf(timesEatenStr, sizeof(timesEatenStr), "Eaten %d times", AFK::getTimesEaten());
-        drawPos = HetuwMod::drawCustomTextWithBckgr(drawPos, timesEatenStr);
+        drawPos = drawAfkLine(drawPos, timesEatenStr);
         if(AFK::isEnabled()) {
-            drawPos = HetuwMod::drawCustomTextWithBckgr(drawPos, "Status: Running");
+            drawPos = drawAfkLine(drawPos, "Status: Running");
         }else{
-            drawPos = HetuwMod::drawCustomTextWithBckgr(drawPos, "Status: Disabled"); 
+            drawPos = drawAfkLine(drawPos, "Status: Disabled");
             if(AFK::getStatusMessage()) {
-                drawPos = HetuwMod::drawCustomTextWithBckgr(drawPos, AFK::getStatusMessage());
+                drawPos = drawAfkLine(drawPos, AFK::getStatusMessage());
             }
-            drawPos = HetuwMod::drawCustomTextWithBckgr(drawPos, "Please turn AFK off, then on to re-enable");
+            drawPos = drawAfkLine(drawPos, "Please turn AFK off, then on to re-enable");
         }
-	    customFont->hetuwSetScaleFactor(scale);
     }
 }
 
