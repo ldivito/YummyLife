@@ -5800,41 +5800,41 @@ doublePair HetuwMod::drawLeftTextWithBckgr(doublePair pos, const char* text, flo
 // YummyLife: the vanilla HUD panel art is 60 tall, measured up from the bottom
 // of the view. The temp arrow is drawn at (centre.y - 319 - panelOffsetY), and
 // panelOffsetY is viewHeight/2 - 360, so the arrow sits 360-319 above that
-// bottom edge -- inside the panel. Our readout goes one line further up, which
-// puts it clear of the panel but into the strip minitech anchors its crafting
-// guide to, hence getBottomHudClearance() below.
+// bottom edge -- inside the panel. Our readout now lives INSIDE the panel,
+// just above the arrow row, inked in pencil.
 static const float hudPanelHeight = 60;
 static const float tempArrowAboveBottom = 360 - 319;
-static const float tempReadoutRise = 44;
+static const float tempReadoutAboveBottom = 54;
 
+// YummyLife: everything we dock to the bottom strip now lives INSIDE the
+// vanilla 60-unit panel art, so the strip minitech anchors to starts right
+// above the panel. If a future feature docks ABOVE the panel, its height
+// must be added here (this function is the bottom-strip clearance registry).
 float HetuwMod::getBottomHudClearance() {
-	if (!bDrawTempReadout || livingLifePage == NULL) return hudPanelHeight;
-	float halfText = livingLifePage->hetuwGetScaledHandwritingFontHeight( getQolTextScale() ) / 2;
-	float readoutTop = tempArrowAboveBottom + tempReadoutRise + halfText + 4;
-	if (readoutTop < hudPanelHeight) return hudPanelHeight;
-	return readoutTop;
+	return hudPanelHeight;
 }
 
-// YummyLife: numeric temperature + label above the vanilla temp meter
+// YummyLife: numeric temperature + label, inked onto the vanilla gui panel
+// just above the temp arrow (tune tempReadoutAboveBottom in playtest)
 void HetuwMod::drawTempReadout() {
 	float heat = ourLiveObject->heat;
 	if (heat < 0) return;
 	int pct = (int)(heat * 100 + 0.5f);
 	const char *label;
-	if (heat < 0.15) { label = "FREEZING"; setDrawColor(0.3, 0.5, 1, 1); }
-	else if (heat < 0.45) { label = "COLD"; setDrawColor(0.4, 0.7, 1, 1); }
-	else if (heat <= 0.55) { label = "PERFECT"; setDrawColor(0.2, 1, 0.2, 1); }
-	else if (heat <= 0.85) { label = "HOT"; setDrawColor(1, 0.6, 0.2, 1); }
-	else { label = "BURNING"; setDrawColor(1, 0.3, 0.2, 1); }
+	const float *c;
+	if (heat < 0.15) { label = "FREEZING"; c = YummyLife::Paper::INK_BLUE; }
+	else if (heat < 0.45) { label = "COLD"; c = YummyLife::Paper::INK_BLUE; }
+	else if (heat <= 0.55) { label = "PERFECT"; c = YummyLife::Paper::INK_GREEN; }
+	else if (heat <= 0.85) { label = "HOT"; c = YummyLife::Paper::INK_ORANGE; }
+	else { label = "BURNING"; c = YummyLife::Paper::INK_RED; }
 
 	char sBuf[32];
 	snprintf(sBuf, sizeof(sBuf), "%d%% %s", pct, label);
-	// same anchor as the vanilla temperature arrow, one line above it
 	doublePair drawPos = lastScreenViewCenter;
 	drawPos.x += 546;
-	drawPos.y -= 360 - tempArrowAboveBottom + panelOffsetY;
-	drawPos.y += tempReadoutRise;
-	livingLifePage->hetuwDrawScaledHandwritingFont( sBuf, drawPos, getQolTextScale(), alignCenter );
+	drawPos.y -= 360 + panelOffsetY - tempReadoutAboveBottom;
+	setDrawColor( c[0], c[1], c[2], 1 );
+	livingLifePage->hetuwDrawScaledPencilFont( sBuf, drawPos, guiScale * getQolTextScale(), alignCenter );
 }
 
 // YummyLife: hovering a container lists its contents next to the cursor
