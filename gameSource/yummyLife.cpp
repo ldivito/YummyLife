@@ -132,7 +132,7 @@ void YummyLife::livingLifeDraw(){
     ActionQueue::draw();
     if(AFK::isAFK()){
         double afkTs = HetuwMod::guiScale * 1.4;
-        // sibling pattern: HetuwMod::drawHoverTooltip / drawUsesRemaining also
+        // sibling pattern: HetuwMod::drawContainerPeek / drawUsesRemaining also
         // size one card off a measured block of lines rather than per-line cards
         float afkLineH = HetuwMod::livingLifePage->hetuwGetScaledPencilFontHeight(afkTs) * 1.15f;
 
@@ -702,14 +702,27 @@ void YummyLife::Paper::parchmentRect(doublePair center, float halfW, float halfH
     p.x = center.x - halfW; drawRect( p, t, halfH );
 }
 
+// torn edges make the outer ~90x60 of notePaper unusable for text
+bool YummyLife::Paper::fallsBackToParchment(float contentW, float contentH, float absClamp, float &outZoom) {
+    float zoomW = (contentW + 90) / 512.0f;
+    float zoomH = (contentH + 60) / 256.0f;
+    float maxZoom = zoomW > zoomH ? zoomW : zoomH;
+    float minZoom = zoomW < zoomH ? zoomW : zoomH;
+    if (minZoom < 0.0001f) minZoom = 0.0001f;
+    outZoom = maxZoom;
+    if (outZoom < 0.15f) outZoom = 0.15f;
+    // the sprite scales uniformly, so mismatched content (tall lists, wide
+    // one-liners) would balloon far past what's needed to fit it
+    if (maxZoom / minZoom > 2.0f) return true;
+    if (maxZoom > absClamp) return true;
+    return false;
+}
+
 void YummyLife::Paper::drawCard(doublePair center, float contentW, float contentH) {
     init();
-    // torn edges make the outer ~90x60 of notePaper unusable for text
-    float zoom = (contentW + 90) / 512.0f;
-    float zoomH = (contentH + 60) / 256.0f;
-    if (zoomH > zoom) zoom = zoomH;
-    if (zoom < 0.15f) zoom = 0.15f;
-    if (notePaperSprite != NULL && zoom <= 2.0f) {
+    float zoom;
+    bool fallback = fallsBackToParchment( contentW, contentH, 2.0f, zoom );
+    if (notePaperSprite != NULL && !fallback) {
         setDrawColor( 1, 1, 1, 1 );
         drawSprite( notePaperSprite, center, zoom );
     } else {
@@ -717,12 +730,20 @@ void YummyLife::Paper::drawCard(doublePair center, float contentW, float content
     }
 }
 
+// the rendered half-height of what drawCard would draw for this content;
+// kept next to drawCard so the two can't drift apart
+float YummyLife::Paper::cardHalfHeight(float contentW, float contentH) {
+    float zoom;
+    bool fallback = fallsBackToParchment( contentW, contentH, 2.0f, zoom );
+    if (fallback) return contentH/2 + 10;
+    return (256.0f * zoom) / 2.0f;
+}
+
 void YummyLife::Paper::drawSheet(doublePair center, float contentW, float contentH) {
     init();
-    float zoom = (contentW + 90) / 512.0f;
-    float zoomH = (contentH + 60) / 256.0f;
-    if (zoomH > zoom) zoom = zoomH;
-    if (notePaperSprite != NULL && zoom <= 4.0f) {
+    float zoom;
+    bool fallback = fallsBackToParchment( contentW, contentH, 4.0f, zoom );
+    if (notePaperSprite != NULL && !fallback) {
         setDrawColor( 1, 1, 1, 1 );
         drawSprite( notePaperSprite, center, zoom );
     } else {

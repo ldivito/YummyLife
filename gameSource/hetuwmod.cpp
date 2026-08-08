@@ -3214,9 +3214,11 @@ void HetuwMod::drawPlayerNames( LiveObject* player ) {
 		float ts = getQolTextScale();
 		char cBuf[16];
 		snprintf(cBuf, sizeof(cBuf), "X%d", player->curseLevel);
-		doublePair cPos = playerNamePos;
-		cPos.y += 26;
 		float cWidth = livingLifePage->hetuwMeasureScaledHandwritingFont( cBuf, ts );
+		doublePair cPos = playerNamePos;
+		// 16 is the name backing rect's half-height; clear the card's own
+		// rendered half-height on top of that so it doesn't paper over the name
+		cPos.y += 16 + YummyLife::Paper::cardHalfHeight( cWidth + 8*ts, 26*ts );
 		YummyLife::Paper::drawCard( cPos, cWidth + 8*ts, 26*ts );
 		setDrawColor( YummyLife::Paper::INK_RED[0], YummyLife::Paper::INK_RED[1], YummyLife::Paper::INK_RED[2], 1 );
 		livingLifePage->hetuwDrawScaledHandwritingFont( cBuf, cPos, ts, alignCenter );
@@ -5787,28 +5789,12 @@ void HetuwMod::drawFoodAssistant() {
 	livingLifePage->hetuwDrawScaledPencilFont(seg3, drawPos, ts);
 }
 
-// YummyLife: left-aligned colored line with background; returns next line pos
-doublePair HetuwMod::drawLeftTextWithBckgr(doublePair pos, const char* text, float r, float g, float b) {
-	float textWidth = customFont->measureString(text);
-	float lineHeight = customFont->getFontHeight() * 1.1;
-	float spaceWidth = customFont->hetuwGetSpaceWidth();
-	doublePair recPos = pos;
-	recPos.x += textWidth/2;
-	setDrawColor( 0, 0, 0, 0.75 );
-	drawRect( recPos, (textWidth/2) + spaceWidth*2, lineHeight/2 );
-	setDrawColor( r, g, b, 1 );
-	customFont->drawString( text, pos, alignLeft );
-	pos.y -= lineHeight;
-	return pos;
-}
-
 // YummyLife: the vanilla HUD panel art is 60 tall, measured up from the bottom
 // of the view. The temp arrow is drawn at (centre.y - 319 - panelOffsetY), and
-// panelOffsetY is viewHeight/2 - 360, so the arrow sits 360-319 above that
+// panelOffsetY is viewHeight/2 - 360, so the arrow sits 41 units above that
 // bottom edge -- inside the panel. Our readout now lives INSIDE the panel,
 // just above the arrow row, inked in pencil.
 static const float hudPanelHeight = 60;
-static const float tempArrowAboveBottom = 360 - 319;
 static const float tempReadoutAboveBottom = 54;
 
 // YummyLife: everything we dock to the bottom strip now lives INSIDE the

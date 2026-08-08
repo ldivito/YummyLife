@@ -504,8 +504,6 @@ public:
 	static void drawTextWithBckgr( doublePair pos, const char* text );
 	static void drawTextWithBckgr( doublePair pos, const char* text, float rgba[] );
 	static doublePair drawCustomTextWithBckgr(doublePair pos, const char* text);
-	// YummyLife: left-aligned colored line with background, returns next line pos
-	static doublePair drawLeftTextWithBckgr(doublePair pos, const char* text, float r, float g, float b);
 
 	// YummyLife: text scale for the newer overlays (panels, hover tags)
 	static float qolTextScale;

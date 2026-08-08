@@ -269,6 +269,15 @@ class YummyLife {
 
             static void init();  // lazy; safe to call every frame
             static void parchmentRect(doublePair center, float halfW, float halfH);
+            // shared decision used by drawCard/drawSheet/cardHalfHeight: does
+            // this content fall back to the flat parchment rect instead of
+            // the notePaper sprite? True if the content's aspect ratio is
+            // too far from the sprite's own 512x256 shape (mismatched
+            // content would balloon far past what's needed, since the
+            // sprite scales uniformly), or if the required zoom exceeds
+            // absClamp. When false, outZoom is the zoom the sprite path
+            // should draw at (floored at 0.15 so tiny content stays legible).
+            static bool fallsBackToParchment(float contentW, float contentH, float absClamp, float &outZoom);
 
             public:
                 static const float INK[3];
@@ -282,6 +291,10 @@ class YummyLife {
                 // paper card centred on pos, sized to hold contentW x contentH
                 // world units of text; draw it BEFORE the text
                 static void drawCard(doublePair center, float contentW, float contentH);
+                // the rendered half-height of what drawCard(center, contentW,
+                // contentH) would draw, so callers can keep other elements
+                // (e.g. a name label) clear of the card's bottom edge
+                static float cardHalfHeight(float contentW, float contentH);
                 // large-panel variant (kin tree, chat log): bigger zoom clamp
                 static void drawSheet(doublePair center, float contentW, float contentH);
                 // hint-sheet strip sliding down from the top screen edge;
