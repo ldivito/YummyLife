@@ -5375,7 +5375,7 @@ void HetuwMod::drawAge() {
 	age = (int)((age-ageDecimal)*0.1);
 	snprintf(sBuf, sizeof(sBuf), "%c  %i.%i", ourGender, age, ageDecimal);
 	drawPos = lastScreenViewCenter;
-	drawPos.x += 290;
+	drawPos.x += 220;
 	drawPos.y -= viewHeight/2 - 25;
 	livingLifePage->hetuwDrawWithHandwritingFont( sBuf, drawPos );
 }
@@ -5760,20 +5760,12 @@ void HetuwMod::drawFoodAssistant() {
 
 	float w1 = livingLifePage->hetuwMeasureScaledHandwritingFont(seg1, ts);
 	float w2 = seg2[0] ? livingLifePage->hetuwMeasureScaledHandwritingFont(seg2, ts) : 0;
-	float w3 = livingLifePage->hetuwMeasureScaledHandwritingFont(seg3, ts);
-	float lineH = livingLifePage->hetuwGetScaledHandwritingFontHeight(ts);
-	float totalW = w1 + w2 + w3;
 
+	// anchor just past the end of the vanilla hunger-box row (up to 20 boxes
+	// at center.x - 590 + i*30, see LivingLifePage.cpp)
 	doublePair drawPos = lastScreenViewCenter;
-	drawPos.x -= 590;
-	drawPos.y -= 334 + panelOffsetY;
-	drawPos.y += 46;
-
-	// one tight dark backing rect behind the whole line
-	doublePair lineCenter = drawPos;
-	lineCenter.x += totalW / 2;
-	setDrawColor( 0, 0, 0, 0.75 );
-	drawRect( lineCenter, totalW/2 + 4*guiScale, lineH/2 + 2*guiScale );
+	drawPos.x = lastScreenViewCenter.x - 590 + 20*30 + 15;
+	drawPos.y = lastScreenViewCenter.y - 334 - panelOffsetY;
 
 	if (fill > 0) setDrawColor( 0.2, 1, 0.2, 1 );
 	else setDrawColor( 1, 0.4, 0.2, 1 );
@@ -5820,10 +5812,10 @@ void HetuwMod::drawTempReadout() {
 	char sBuf[32];
 	snprintf(sBuf, sizeof(sBuf), "%d%% %s", pct, label);
 	doublePair drawPos = lastScreenViewCenter;
-	drawPos.x += 546;
+	drawPos.x += 520;
 	drawPos.y -= viewHeight/2 - 25;
 	setDrawColor( 0, 0, 0, 1 );
-	livingLifePage->hetuwDrawWithHandwritingFont( sBuf, drawPos, alignCenter );
+	livingLifePage->hetuwDrawScaledHandwritingFont( sBuf, drawPos, 0.72, alignRight );
 }
 
 // YummyLife: hovering a container lists its contents next to the cursor
@@ -5879,7 +5871,7 @@ void HetuwMod::drawContainerPeek() {
 	FloatColor whiteColor = { 1, 1, 1, 1 };
 	FloatColor grayColor = { 0.7, 0.7, 0.7, 1 };
 
-	doublePair pos = { mouseX + 22*guiScale, mouseY - 34*guiScale };
+	doublePair pos = { mouseX + 22*guiScale, mouseY - 48*guiScale };
 	for (unsigned k=0; k<lines.size(); k++) {
 		FloatColor *txtColor = lineIsMore[k] ? &grayColor : &whiteColor;
 		livingLifePage->drawChalkBackgroundString( pos, lines[k].c_str(), 1.0, 100000.0, NULL, -1, &bgColor, txtColor, true );
@@ -5922,7 +5914,7 @@ void HetuwMod::drawUsesRemaining() {
 	else if (remaining > 1) txtColor = { 1, 0.9, 0.3, 1 };
 	else txtColor = { 1, 0.4, 0.3, 1 };
 
-	doublePair pos = { mouseX + 22*guiScale, mouseY - 34*guiScale };
+	doublePair pos = { mouseX + 22*guiScale, mouseY - 48*guiScale };
 	livingLifePage->drawChalkBackgroundString( pos, sBuf, 1.0, 100000.0, NULL, -1, &bgColor, &txtColor, true );
 }
 
@@ -6072,9 +6064,9 @@ void HetuwMod::drawKinTree() {
 
 	lines.push_back("FAMILY TREE");
 	depths.push_back(0);
-	colors.push_back(YummyLife::Paper::INK[0]);
-	colors.push_back(YummyLife::Paper::INK[1]);
-	colors.push_back(YummyLife::Paper::INK[2]);
+	colors.push_back(1);
+	colors.push_back(1);
+	colors.push_back(0.4);
 
 	int linesDrawn = 0;
 	const int maxLines = 28;
@@ -6098,17 +6090,11 @@ void HetuwMod::drawKinTree() {
 
 		lines.push_back(line);
 		depths.push_back(depth);
-		if (o == ourLiveObject) {
-			colors.push_back(YummyLife::Paper::INK_GREEN[0]);
-			colors.push_back(YummyLife::Paper::INK_GREEN[1]);
-			colors.push_back(YummyLife::Paper::INK_GREEN[2]);
-		} else {
-			float color[3] = { 1, 1, 1 };
-			getRelationNameColor(o->relationName, color);
-			colors.push_back(color[0] * 0.55f);
-			colors.push_back(color[1] * 0.55f);
-			colors.push_back(color[2] * 0.55f);
-		}
+		float color[3] = { 1, 1, 1 };
+		if (o != ourLiveObject) getRelationNameColor(o->relationName, color);
+		colors.push_back(color[0]);
+		colors.push_back(color[1]);
+		colors.push_back(color[2]);
 
 		// push children (their mother is this player), youngest drawn last
 		for (int k=(int)family.size()-1; k>=0; k--) {
@@ -6121,10 +6107,12 @@ void HetuwMod::drawKinTree() {
 	}
 
 	float ts = guiScale * getQolTextScale();
-	float lineH = livingLifePage->hetuwGetScaledPencilFontHeight(ts) * 1.15f;
+	double scale = customFont->hetuwGetScaleFactor();
+	customFont->hetuwSetScaleFactor(scale * ts);
+	float lineH = customFont->getFontHeight() * 1.1;
 	float maxW = 0;
 	for (unsigned k=0; k<lines.size(); k++) {
-		float w = depths[k] * 24 * ts + livingLifePage->hetuwMeasureScaledPencilFont(lines[k].c_str(), ts);
+		float w = depths[k] * 24 * ts + customFont->measureString(lines[k].c_str());
 		if (w > maxW) maxW = w;
 	}
 	float sheetH = lines.size() * lineH;
@@ -6136,16 +6124,18 @@ void HetuwMod::drawKinTree() {
 	doublePair sheetCenter = basePos;
 	sheetCenter.x += maxW/2;
 	sheetCenter.y -= sheetH/2 - lineH/2;
-	YummyLife::Paper::drawSheet(sheetCenter, maxW, sheetH);
+	setDrawColor( 0, 0, 0, 0.75 );
+	drawRect( sheetCenter, maxW/2 + 8*guiScale, sheetH/2 + 6*guiScale );
 
 	doublePair linePos = basePos;
 	for (unsigned k=0; k<lines.size(); k++) {
 		setDrawColor( colors[k*3], colors[k*3+1], colors[k*3+2], 1 );
 		doublePair p = linePos;
 		p.x += depths[k] * 24 * ts;
-		livingLifePage->hetuwDrawScaledPencilFont(lines[k].c_str(), p, ts);
+		customFont->drawString(lines[k].c_str(), p, alignLeft);
 		linePos.y -= lineH;
 	}
+	customFont->hetuwSetScaleFactor(scale);
 }
 
 void HetuwMod::drawHungerWarning() {
