@@ -317,17 +317,32 @@ void YummyLife::ChatLog::resetScroll() {
 void YummyLife::ChatLog::draw() {
     if (!bShow) return;
 
-    HetuwFont *customFont = HetuwMod::customFont;
-    double scale = customFont->hetuwGetScaleFactor();
-    customFont->hetuwSetScaleFactor(scale * HetuwMod::guiScale * HetuwMod::getQolTextScale());
-
     doublePair drawPos = lastScreenViewCenter;
     drawPos.x -= HetuwMod::viewWidth/2 - 40*HetuwMod::guiScale;
     drawPos.y += HetuwMod::viewHeight/2 - 300*HetuwMod::guiScale;
 
+    enum LineFont { PENCIL, HANDWRITING };
+
+    // measure pass: collect lines/colors/fonts so the sheet can be sized
+    // before drawing, mirroring HetuwMod::drawKinTree's structure
+    std::vector<std::string> lines;
+    std::vector<float> colors; // triplets, colors[k*3 .. k*3+2]
+    std::vector<LineFont> fonts;
+
+    char line[128];
+
     if (entries.empty()) {
-        drawPos = HetuwMod::drawLeftTextWithBckgr(drawPos, "CHAT LOG", 1, 1, 0.4);
-        HetuwMod::drawLeftTextWithBckgr(drawPos, "(NOTHING SAID YET)", 0.7, 0.7, 0.7);
+        lines.push_back("CHAT LOG");
+        colors.push_back(Paper::INK[0]);
+        colors.push_back(Paper::INK[1]);
+        colors.push_back(Paper::INK[2]);
+        fonts.push_back(PENCIL);
+
+        lines.push_back("(NOTHING SAID YET)");
+        colors.push_back(Paper::INK_FADED[0]);
+        colors.push_back(Paper::INK_FADED[1]);
+        colors.push_back(Paper::INK_FADED[2]);
+        fonts.push_back(PENCIL);
     } else {
         int size = (int)entries.size();
         // clamp defensively: a stale scrollPos must never index out of range
@@ -342,30 +357,69 @@ void YummyLife::ChatLog::draw() {
         char header[64];
         snprintf(header, sizeof(header), "CHAT LOG [%d-%d of %d]",
                 start + 1, end, size);
-        drawPos = HetuwMod::drawLeftTextWithBckgr(drawPos, header, 1, 1, 0.4);
+        lines.push_back(header);
+        colors.push_back(Paper::INK[0]);
+        colors.push_back(Paper::INK[1]);
+        colors.push_back(Paper::INK[2]);
+        fonts.push_back(PENCIL);
 
-        char line[128];
         for (int i=start; i<end; i++) {
             const Entry &e = entries[i];
             if (e.kind == Entry::EVENT) {
                 snprintf(line, sizeof(line), "! %d %s", e.age, e.text.c_str());
-                drawPos = HetuwMod::drawLeftTextWithBckgr(drawPos, line,
-                        e.color[0], e.color[1], e.color[2]);
+                lines.push_back(line);
+                colors.push_back(e.color[0] * 0.55f);
+                colors.push_back(e.color[1] * 0.55f);
+                colors.push_back(e.color[2] * 0.55f);
+                fonts.push_back(PENCIL);
             } else if (e.kind == Entry::MENTION) {
                 snprintf(line, sizeof(line), "> %s: %s",
                         e.name.c_str(), e.text.c_str());
-                drawPos = HetuwMod::drawLeftTextWithBckgr(drawPos, line,
-                        1, 0.9, 0.2);
+                lines.push_back(line);
+                colors.push_back(Paper::INK_ORANGE[0]);
+                colors.push_back(Paper::INK_ORANGE[1]);
+                colors.push_back(Paper::INK_ORANGE[2]);
+                fonts.push_back(HANDWRITING);
             } else {
                 snprintf(line, sizeof(line), "  %s: %s",
                         e.name.c_str(), e.text.c_str());
+                lines.push_back(line);
                 bool self = e.name == "YOU";
-                drawPos = HetuwMod::drawLeftTextWithBckgr(drawPos, line,
-                        1, self ? 0.9 : 1, self ? 0.4 : 1);
+                const float *c = self ? Paper::INK_BLUE : Paper::INK;
+                colors.push_back(c[0]);
+                colors.push_back(c[1]);
+                colors.push_back(c[2]);
+                fonts.push_back(HANDWRITING);
             }
         }
     }
-    customFont->hetuwSetScaleFactor(scale);
+
+    float ts = HetuwMod::guiScale * HetuwMod::getQolTextScale();
+    float lineH = HetuwMod::livingLifePage->hetuwGetScaledPencilFontHeight(ts) * 1.15f;
+    float maxW = 0;
+    for (unsigned k=0; k<lines.size(); k++) {
+        float w = fonts[k] == PENCIL ?
+                HetuwMod::livingLifePage->hetuwMeasureScaledPencilFont(lines[k].c_str(), ts) :
+                HetuwMod::livingLifePage->hetuwMeasureScaledHandwritingFont(lines[k].c_str(), ts);
+        if (w > maxW) maxW = w;
+    }
+    float sheetH = lines.size() * lineH;
+
+    doublePair sheetCenter = drawPos;
+    sheetCenter.x += maxW/2;
+    sheetCenter.y -= sheetH/2 - lineH/2;
+    Paper::drawSheet(sheetCenter, maxW, sheetH);
+
+    doublePair linePos = drawPos;
+    for (unsigned k=0; k<lines.size(); k++) {
+        setDrawColor(colors[k*3], colors[k*3+1], colors[k*3+2], 1);
+        if (fonts[k] == PENCIL) {
+            HetuwMod::livingLifePage->hetuwDrawScaledPencilFont(lines[k].c_str(), linePos, ts);
+        } else {
+            HetuwMod::livingLifePage->hetuwDrawScaledHandwritingFont(lines[k].c_str(), linePos, ts);
+        }
+        linePos.y -= lineH;
+    }
 }
 
 void YummyLife::ChatLog::newLife() {
