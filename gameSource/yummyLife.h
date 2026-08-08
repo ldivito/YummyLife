@@ -223,6 +223,7 @@ class YummyLife {
 
             static char milestoneMsg[64];   // on-screen label for age milestones
             static double milestoneMsgTime;
+            static float milestoneColor[3];
 
             static void cursePing();
             static void agePing(const char* msg);

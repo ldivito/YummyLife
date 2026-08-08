@@ -390,6 +390,7 @@ int YummyLife::Pings::lastOwnCurseLevel = -1;
 double YummyLife::Pings::lastAgeSeen = -1;
 char YummyLife::Pings::milestoneMsg[64] = "";
 double YummyLife::Pings::milestoneMsgTime = 0;
+float YummyLife::Pings::milestoneColor[3] = {0.13, 0.11, 0.09};
 bool YummyLife::Pings::bEnabled = true;
 bool YummyLife::Pings::bOnNameMention = true;
 bool YummyLife::Pings::bOnBabyBorn = true;
@@ -513,6 +514,10 @@ void YummyLife::Pings::labelPing(const char* msg, bool curseSound,
     snprintf(milestoneMsg, sizeof(milestoneMsg), "%s", msg);
     milestoneMsgTime = game_getCurrentTime();
     ChatLog::addEvent(msg, r, g, b);
+    // ink-ized: the strip text is written, so darken toward ink
+    milestoneColor[0] = r * 0.55f;
+    milestoneColor[1] = g * 0.55f;
+    milestoneColor[2] = b * 0.55f;
     playChime(curseSound);
     flash(r, g, b);
 }
@@ -575,19 +580,21 @@ void YummyLife::Pings::draw() {
         }
     }
 
-    // age-milestone label, shown for 4 seconds near the top of the screen
+    // ping label on a hint-sheet strip sliding from the top edge, vanilla
+    // crafting-hint style: 0.35s in, hold, 0.35s out, 4s total
     if (milestoneMsgTime > 0) {
-        if (game_getCurrentTime() - milestoneMsgTime > 4.0) {
+        double t = game_getCurrentTime() - milestoneMsgTime;
+        if (t > 4.0) {
             milestoneMsgTime = 0;
         } else {
-            HetuwFont *customFont = HetuwMod::customFont;
-            double scale = customFont->hetuwGetScaleFactor();
-            customFont->hetuwSetScaleFactor(scale * HetuwMod::guiScale * 1.4
-                    * HetuwMod::getQolTextScale());
-            doublePair drawPos = lastScreenViewCenter;
-            drawPos.y += HetuwMod::viewHeight/2 - 120*HetuwMod::guiScale;
-            HetuwMod::drawCustomTextWithBckgr(drawPos, milestoneMsg);
-            customFont->hetuwSetScaleFactor(scale);
+            float slide = 1;
+            if (t < 0.35) slide = t / 0.35;
+            else if (t > 3.65) slide = (4.0 - t) / 0.35;
+            float ts = HetuwMod::guiScale * 1.2f * HetuwMod::getQolTextScale();
+            float textW = HetuwMod::livingLifePage->hetuwMeasureScaledPencilFont(milestoneMsg, ts);
+            doublePair textPos = Paper::drawTopStrip(slide, textW);
+            setDrawColor( milestoneColor[0], milestoneColor[1], milestoneColor[2], slide );
+            HetuwMod::livingLifePage->hetuwDrawScaledPencilFont(milestoneMsg, textPos, ts, alignCenter);
         }
     }
 }
