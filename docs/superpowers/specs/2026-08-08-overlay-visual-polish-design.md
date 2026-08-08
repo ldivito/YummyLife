@@ -38,7 +38,9 @@ can't serve gracefully.
 
 ### Branch and files
 
-Work happens on `overlay-polish` (off `master`). Changes stay inside mod files
+Work happens on `overlay-polish` (off `action-queue-cellfix`, which already
+contains `getBottomHudClearance()` and its minitech consumer — basing off
+`master` would fork that code and guarantee a merge conflict). Changes stay inside mod files
 (`yummyLife.cpp/h`, `hetuwmod.cpp/h`) and existing YummyLife call sites; no new
 vanilla file is touched, keeping later PR carving clean.
 
