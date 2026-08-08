@@ -5749,7 +5749,7 @@ void HetuwMod::drawFoodAssistant() {
 	bool craved = currentCravingFoodID > 0 &&
 		becomesFoodID[ourLiveObject->holdingID] == currentCravingFoodID;
 
-	float ts = guiScale * getQolTextScale();
+	float ts = getQolTextScale();
 	char seg1[16], seg2[32], seg3[24];
 	snprintf(seg1, sizeof(seg1), "+%d", fill);
 	seg2[0] = '\0';
@@ -5758,44 +5758,43 @@ void HetuwMod::drawFoodAssistant() {
 	else if (yummy) snprintf(seg3, sizeof(seg3), " YUM");
 	else snprintf(seg3, sizeof(seg3), " MEH");
 
-	float w1 = livingLifePage->hetuwMeasureScaledPencilFont(seg1, ts);
-	float w2 = seg2[0] ? livingLifePage->hetuwMeasureScaledPencilFont(seg2, ts) : 0;
-	float w3 = livingLifePage->hetuwMeasureScaledPencilFont(seg3, ts);
-	float lineH = livingLifePage->hetuwGetScaledPencilFontHeight(ts);
+	float w1 = livingLifePage->hetuwMeasureScaledHandwritingFont(seg1, ts);
+	float w2 = seg2[0] ? livingLifePage->hetuwMeasureScaledHandwritingFont(seg2, ts) : 0;
+	float w3 = livingLifePage->hetuwMeasureScaledHandwritingFont(seg3, ts);
+	float lineH = livingLifePage->hetuwGetScaledHandwritingFontHeight(ts);
+	float totalW = w1 + w2 + w3;
 
 	doublePair drawPos = lastScreenViewCenter;
 	drawPos.x -= 590;
 	drawPos.y -= 334 + panelOffsetY;
 	drawPos.y += 46;
 
-	doublePair cardCenter = drawPos;
-	cardCenter.x += (w1 + w2 + w3) / 2;
-	YummyLife::Paper::drawCard(cardCenter, w1 + w2 + w3, lineH);
+	// one tight dark backing rect behind the whole line
+	doublePair lineCenter = drawPos;
+	lineCenter.x += totalW / 2;
+	setDrawColor( 0, 0, 0, 0.75 );
+	drawRect( lineCenter, totalW/2 + 4*guiScale, lineH/2 + 2*guiScale );
 
-	const float *c1 = fill > 0 ? YummyLife::Paper::INK_GREEN : YummyLife::Paper::INK_RED;
-	setDrawColor( c1[0], c1[1], c1[2], 1 );
-	livingLifePage->hetuwDrawScaledPencilFont(seg1, drawPos, ts);
+	if (fill > 0) setDrawColor( 0.2, 1, 0.2, 1 );
+	else setDrawColor( 1, 0.4, 0.2, 1 );
+	livingLifePage->hetuwDrawScaledHandwritingFont(seg1, drawPos, ts);
 	drawPos.x += w1;
 	if (seg2[0]) {
-		setDrawColor( YummyLife::Paper::INK_RED[0], YummyLife::Paper::INK_RED[1], YummyLife::Paper::INK_RED[2], 1 );
-		livingLifePage->hetuwDrawScaledPencilFont(seg2, drawPos, ts);
+		setDrawColor( 1, 0.4, 0.2, 1 );
+		livingLifePage->hetuwDrawScaledHandwritingFont(seg2, drawPos, ts);
 		drawPos.x += w2;
 	}
-	const float *c3;
-	if (craved) c3 = YummyLife::Paper::INK_PURPLE;
-	else if (yummy) c3 = YummyLife::Paper::INK_GREEN;
-	else c3 = YummyLife::Paper::INK_FADED;
-	setDrawColor( c3[0], c3[1], c3[2], 1 );
-	livingLifePage->hetuwDrawScaledPencilFont(seg3, drawPos, ts);
+	if (craved) setDrawColor( 1, 0.3, 1, 1 );
+	else if (yummy) setDrawColor( 0.2, 1, 0.2, 1 );
+	else setDrawColor( 0.6, 0.6, 0.6, 1 );
+	livingLifePage->hetuwDrawScaledHandwritingFont(seg3, drawPos, ts);
 }
 
 // YummyLife: the vanilla HUD panel art is 60 tall, measured up from the bottom
 // of the view. The temp arrow is drawn at (centre.y - 319 - panelOffsetY), and
 // panelOffsetY is viewHeight/2 - 360, so the arrow sits 41 units above that
-// bottom edge -- inside the panel. Our readout now lives INSIDE the panel,
-// just above the arrow row, inked in pencil.
+// bottom edge -- inside the panel.
 static const float hudPanelHeight = 60;
-static const float tempReadoutAboveBottom = 54;
 
 // YummyLife: everything we dock to the bottom strip now lives INSIDE the
 // vanilla 60-unit panel art, so the strip minitech anchors to starts right
@@ -5806,26 +5805,25 @@ float HetuwMod::getBottomHudClearance() {
 }
 
 // YummyLife: numeric temperature + label, inked onto the vanilla gui panel
-// just above the temp arrow (tune tempReadoutAboveBottom in playtest)
+// the same way the age readout is (REF-B "panel-ink" style)
 void HetuwMod::drawTempReadout() {
 	float heat = ourLiveObject->heat;
 	if (heat < 0) return;
 	int pct = (int)(heat * 100 + 0.5f);
 	const char *label;
-	const float *c;
-	if (heat < 0.15) { label = "FREEZING"; c = YummyLife::Paper::INK_BLUE; }
-	else if (heat < 0.45) { label = "COLD"; c = YummyLife::Paper::INK_BLUE; }
-	else if (heat <= 0.55) { label = "PERFECT"; c = YummyLife::Paper::INK_GREEN; }
-	else if (heat <= 0.85) { label = "HOT"; c = YummyLife::Paper::INK_ORANGE; }
-	else { label = "BURNING"; c = YummyLife::Paper::INK_RED; }
+	if (heat < 0.15) label = "FREEZING";
+	else if (heat < 0.45) label = "COLD";
+	else if (heat <= 0.55) label = "PERFECT";
+	else if (heat <= 0.85) label = "HOT";
+	else label = "BURNING";
 
 	char sBuf[32];
 	snprintf(sBuf, sizeof(sBuf), "%d%% %s", pct, label);
 	doublePair drawPos = lastScreenViewCenter;
 	drawPos.x += 546;
-	drawPos.y -= 360 + panelOffsetY - tempReadoutAboveBottom;
-	setDrawColor( c[0], c[1], c[2], 1 );
-	livingLifePage->hetuwDrawScaledPencilFont( sBuf, drawPos, guiScale * getQolTextScale(), alignCenter );
+	drawPos.y -= viewHeight/2 - 25;
+	setDrawColor( 0, 0, 0, 1 );
+	livingLifePage->hetuwDrawWithHandwritingFont( sBuf, drawPos, alignCenter );
 }
 
 // YummyLife: hovering a container lists its contents next to the cursor
@@ -5852,10 +5850,9 @@ void HetuwMod::drawContainerPeek() {
 		if (!found) counts.push_back(std::make_pair(id, 1));
 	}
 
-	// collect lines first so the card can be sized before drawing
-	float ts = guiScale * getQolTextScale();
+	// collect the content lines first (same strings as before)
 	std::vector<std::string> lines;
-	std::vector<const float*> lineColors;
+	std::vector<bool> lineIsMore;
 	char line[96];
 	const unsigned maxLines = 10;
 	for (unsigned k=0; k<counts.size() && k<maxLines; k++) {
@@ -5867,41 +5864,26 @@ void HetuwMod::drawContainerPeek() {
 		strToUpper(descr, upper, sizeof(upper));
 		snprintf(line, sizeof(line), "%d X %s", counts[k].second, upper);
 		lines.push_back(line);
-		lineColors.push_back(YummyLife::Paper::INK);
+		lineIsMore.push_back(false);
 	}
 	if (counts.size() > maxLines) {
 		snprintf(line, sizeof(line), "+%d MORE", (int)(counts.size() - maxLines));
 		lines.push_back(line);
-		lineColors.push_back(YummyLife::Paper::INK_FADED);
+		lineIsMore.push_back(true);
 	}
 	if (lines.empty()) return;
 
-	float lineH = livingLifePage->hetuwGetScaledPencilFontHeight(ts) * 1.15f;
-	float maxW = 0;
-	for (unsigned k=0; k<lines.size(); k++) {
-		float w = livingLifePage->hetuwMeasureScaledPencilFont(lines[k].c_str(), ts);
-		if (w > maxW) maxW = w;
-	}
-	float cardW = maxW, cardH = lines.size() * lineH;
+	// chalk-tooltip style (REF-A), one call per line, stacked downward
+	// below the hover-name tooltip
+	FloatColor bgColor = { 0.05, 0.05, 0.05, 1.0 };
+	FloatColor whiteColor = { 1, 1, 1, 1 };
+	FloatColor grayColor = { 0.7, 0.7, 0.7, 1 };
 
-	// up-right of the cursor so the hovered tile stays visible; flip to
-	// up-left near the right screen edge (copy this rule for new tooltips)
-	doublePair cardCenter;
-	cardCenter.x = mouseX + 30*guiScale + cardW/2;
-	float rightLimit = lastScreenViewCenter.x + viewWidth/2 - 20*guiScale;
-	if (cardCenter.x + cardW/2 + 45 > rightLimit)
-		cardCenter.x = mouseX - 30*guiScale - cardW/2;
-	cardCenter.y = mouseY + 40*guiScale + cardH/2;
-
-	YummyLife::Paper::drawCard(cardCenter, cardW, cardH);
-	doublePair drawPos;
-	drawPos.x = cardCenter.x - cardW/2;
-	drawPos.y = cardCenter.y + cardH/2 - lineH/2;
+	doublePair pos = { mouseX + 22*guiScale, mouseY - 34*guiScale };
 	for (unsigned k=0; k<lines.size(); k++) {
-		const float *c = lineColors[k];
-		setDrawColor( c[0], c[1], c[2], 1 );
-		livingLifePage->hetuwDrawScaledPencilFont(lines[k].c_str(), drawPos, ts);
-		drawPos.y -= lineH;
+		FloatColor *txtColor = lineIsMore[k] ? &grayColor : &whiteColor;
+		livingLifePage->drawChalkBackgroundString( pos, lines[k].c_str(), 1.0, 100000.0, NULL, -1, &bgColor, txtColor, true );
+		pos.y -= 20*guiScale;
 	}
 }
 
@@ -5933,26 +5915,15 @@ void HetuwMod::drawUsesRemaining() {
 	char sBuf[32];
 	snprintf(sBuf, sizeof(sBuf), "%d/%d USES", remaining, total);
 
-	float ts = guiScale * getQolTextScale();
-	float w = livingLifePage->hetuwMeasureScaledPencilFont(sBuf, ts);
-	float h = livingLifePage->hetuwGetScaledPencilFontHeight(ts);
-
-	doublePair cardCenter;
-	cardCenter.x = mouseX + 30*guiScale + w/2;
-	float rightLimit = lastScreenViewCenter.x + viewWidth/2 - 20*guiScale;
-	if (cardCenter.x + w/2 + 45 > rightLimit)
-		cardCenter.x = mouseX - 30*guiScale - w/2;
-	cardCenter.y = mouseY + 40*guiScale + h/2;
-
-	YummyLife::Paper::drawCard(cardCenter, w, h);
 	float ratio = remaining / (float)total;
-	const float *c;
-	if (ratio > 0.5) c = YummyLife::Paper::INK_GREEN;
-	else if (remaining > 1) c = YummyLife::Paper::INK_ORANGE;
-	else c = YummyLife::Paper::INK_RED;
-	setDrawColor( c[0], c[1], c[2], 1 );
-	doublePair textPos = cardCenter;
-	livingLifePage->hetuwDrawScaledPencilFont(sBuf, textPos, ts, alignCenter);
+	FloatColor bgColor = { 0.05, 0.05, 0.05, 1.0 };
+	FloatColor txtColor;
+	if (ratio > 0.5) txtColor = { 0.3, 1, 0.3, 1 };
+	else if (remaining > 1) txtColor = { 1, 0.9, 0.3, 1 };
+	else txtColor = { 1, 0.4, 0.3, 1 };
+
+	doublePair pos = { mouseX + 22*guiScale, mouseY - 34*guiScale };
+	livingLifePage->drawChalkBackgroundString( pos, sBuf, 1.0, 100000.0, NULL, -1, &bgColor, &txtColor, true );
 }
 
 // YummyLife: warn when the family line is in danger (checked every ~2 s)
