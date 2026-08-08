@@ -5861,9 +5861,10 @@ void HetuwMod::drawContainerPeek() {
 		if (!found) counts.push_back(std::make_pair(id, 1));
 	}
 
-	double scale = customFont->hetuwGetScaleFactor();
-	customFont->hetuwSetScaleFactor(scale * guiScale * getQolTextScale());
-	doublePair drawPos = { (double)mouseX + 20*guiScale, (double)mouseY - 40*guiScale };
+	// collect lines first so the card can be sized before drawing
+	float ts = guiScale * getQolTextScale();
+	std::vector<std::string> lines;
+	std::vector<const float*> lineColors;
 	char line[96];
 	const unsigned maxLines = 10;
 	for (unsigned k=0; k<counts.size() && k<maxLines; k++) {
@@ -5874,13 +5875,43 @@ void HetuwMod::drawContainerPeek() {
 		char upper[64];
 		strToUpper(descr, upper, sizeof(upper));
 		snprintf(line, sizeof(line), "%d X %s", counts[k].second, upper);
-		drawPos = drawLeftTextWithBckgr(drawPos, line, 1, 1, 1);
+		lines.push_back(line);
+		lineColors.push_back(YummyLife::Paper::INK);
 	}
 	if (counts.size() > maxLines) {
 		snprintf(line, sizeof(line), "+%d MORE", (int)(counts.size() - maxLines));
-		drawLeftTextWithBckgr(drawPos, line, 0.7, 0.7, 0.7);
+		lines.push_back(line);
+		lineColors.push_back(YummyLife::Paper::INK_FADED);
 	}
-	customFont->hetuwSetScaleFactor(scale);
+	if (lines.empty()) return;
+
+	float lineH = livingLifePage->hetuwGetScaledPencilFontHeight(ts) * 1.15f;
+	float maxW = 0;
+	for (unsigned k=0; k<lines.size(); k++) {
+		float w = livingLifePage->hetuwMeasureScaledPencilFont(lines[k].c_str(), ts);
+		if (w > maxW) maxW = w;
+	}
+	float cardW = maxW, cardH = lines.size() * lineH;
+
+	// up-right of the cursor so the hovered tile stays visible; flip to
+	// up-left near the right screen edge (copy this rule for new tooltips)
+	doublePair cardCenter;
+	cardCenter.x = mouseX + 30*guiScale + cardW/2;
+	float rightLimit = lastScreenViewCenter.x + viewWidth/2 - 20*guiScale;
+	if (cardCenter.x + cardW/2 + 45 > rightLimit)
+		cardCenter.x = mouseX - 30*guiScale - cardW/2;
+	cardCenter.y = mouseY + 40*guiScale + cardH/2;
+
+	YummyLife::Paper::drawCard(cardCenter, cardW, cardH);
+	doublePair drawPos;
+	drawPos.x = cardCenter.x - cardW/2;
+	drawPos.y = cardCenter.y + cardH/2 - lineH/2;
+	for (unsigned k=0; k<lines.size(); k++) {
+		const float *c = lineColors[k];
+		setDrawColor( c[0], c[1], c[2], 1 );
+		livingLifePage->hetuwDrawScaledPencilFont(lines[k].c_str(), drawPos, ts);
+		drawPos.y -= lineH;
+	}
 }
 
 // YummyLife: hovering a multi-use object shows how many uses are left
@@ -5911,14 +5942,26 @@ void HetuwMod::drawUsesRemaining() {
 	char sBuf[32];
 	snprintf(sBuf, sizeof(sBuf), "%d/%d USES", remaining, total);
 
-	double scale = customFont->hetuwGetScaleFactor();
-	customFont->hetuwSetScaleFactor(scale * guiScale * getQolTextScale());
-	doublePair drawPos = { (double)mouseX + 20*guiScale, (double)mouseY + 30*guiScale };
+	float ts = guiScale * getQolTextScale();
+	float w = livingLifePage->hetuwMeasureScaledPencilFont(sBuf, ts);
+	float h = livingLifePage->hetuwGetScaledPencilFontHeight(ts);
+
+	doublePair cardCenter;
+	cardCenter.x = mouseX + 30*guiScale + w/2;
+	float rightLimit = lastScreenViewCenter.x + viewWidth/2 - 20*guiScale;
+	if (cardCenter.x + w/2 + 45 > rightLimit)
+		cardCenter.x = mouseX - 30*guiScale - w/2;
+	cardCenter.y = mouseY + 40*guiScale + h/2;
+
+	YummyLife::Paper::drawCard(cardCenter, w, h);
 	float ratio = remaining / (float)total;
-	if (ratio > 0.5) drawLeftTextWithBckgr(drawPos, sBuf, 0.3, 1, 0.3);
-	else if (remaining > 1) drawLeftTextWithBckgr(drawPos, sBuf, 1, 0.9, 0.3);
-	else drawLeftTextWithBckgr(drawPos, sBuf, 1, 0.4, 0.3);
-	customFont->hetuwSetScaleFactor(scale);
+	const float *c;
+	if (ratio > 0.5) c = YummyLife::Paper::INK_GREEN;
+	else if (remaining > 1) c = YummyLife::Paper::INK_ORANGE;
+	else c = YummyLife::Paper::INK_RED;
+	setDrawColor( c[0], c[1], c[2], 1 );
+	doublePair textPos = cardCenter;
+	livingLifePage->hetuwDrawScaledPencilFont(sBuf, textPos, ts, alignCenter);
 }
 
 // YummyLife: warn when the family line is in danger (checked every ~2 s)
