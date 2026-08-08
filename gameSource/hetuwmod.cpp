@@ -6095,15 +6095,6 @@ void HetuwMod::drawKinTree() {
 	}
 	if (family.empty()) return;
 
-	float ts = getQolTextScale();
-	double scale = customFont->hetuwGetScaleFactor();
-	customFont->hetuwSetScaleFactor(scale * guiScale * ts);
-
-	doublePair basePos = lastScreenViewCenter;
-	basePos.x -= viewWidth/2 - 40*guiScale;
-	basePos.y += viewHeight/2 - 160*guiScale;
-	basePos = drawLeftTextWithBckgr(basePos, "FAMILY TREE", 1, 1, 0.4);
-
 	// roots: members whose mother is not a living family member
 	std::vector<std::pair<LiveObject*,int>> stack; // player, depth
 	for (int i=(int)family.size()-1; i>=0; i--) {
@@ -6115,6 +6106,18 @@ void HetuwMod::drawKinTree() {
 		}
 		if (!motherAlive) stack.push_back(std::make_pair(o, 0));
 	}
+
+	// measure pass: collect lines/depths/colors so the sheet can be sized
+	// before drawing
+	std::vector<std::string> lines;
+	std::vector<int> depths;
+	std::vector<float> colors; // triplets, colors[k*3 .. k*3+2]
+
+	lines.push_back("FAMILY TREE");
+	depths.push_back(0);
+	colors.push_back(YummyLife::Paper::INK[0]);
+	colors.push_back(YummyLife::Paper::INK[1]);
+	colors.push_back(YummyLife::Paper::INK[2]);
 
 	int linesDrawn = 0;
 	const int maxLines = 28;
@@ -6136,12 +6139,19 @@ void HetuwMod::drawKinTree() {
 		else
 			snprintf(line, sizeof(line), "%s %d", firstName, age);
 
-		float color[3] = { 1, 1, 1 };
-		if (o != ourLiveObject) getRelationNameColor(o->relationName, color);
-
-		doublePair linePos = basePos;
-		linePos.x += depth * 24 * guiScale * ts;
-		basePos.y = drawLeftTextWithBckgr(linePos, line, color[0], color[1], color[2]).y;
+		lines.push_back(line);
+		depths.push_back(depth);
+		if (o == ourLiveObject) {
+			colors.push_back(YummyLife::Paper::INK_GREEN[0]);
+			colors.push_back(YummyLife::Paper::INK_GREEN[1]);
+			colors.push_back(YummyLife::Paper::INK_GREEN[2]);
+		} else {
+			float color[3] = { 1, 1, 1 };
+			getRelationNameColor(o->relationName, color);
+			colors.push_back(color[0] * 0.55f);
+			colors.push_back(color[1] * 0.55f);
+			colors.push_back(color[2] * 0.55f);
+		}
 
 		// push children (their mother is this player), youngest drawn last
 		for (int k=(int)family.size()-1; k>=0; k--) {
@@ -6152,7 +6162,33 @@ void HetuwMod::drawKinTree() {
 			}
 		}
 	}
-	customFont->hetuwSetScaleFactor(scale);
+
+	float ts = guiScale * getQolTextScale();
+	float lineH = livingLifePage->hetuwGetScaledPencilFontHeight(ts) * 1.15f;
+	float maxW = 0;
+	for (unsigned k=0; k<lines.size(); k++) {
+		float w = depths[k] * 24 * ts + livingLifePage->hetuwMeasureScaledPencilFont(lines[k].c_str(), ts);
+		if (w > maxW) maxW = w;
+	}
+	float sheetH = lines.size() * lineH;
+
+	doublePair basePos = lastScreenViewCenter;
+	basePos.x -= viewWidth/2 - 40*guiScale;
+	basePos.y += viewHeight/2 - 160*guiScale;
+
+	doublePair sheetCenter = basePos;
+	sheetCenter.x += maxW/2;
+	sheetCenter.y -= sheetH/2 - lineH/2;
+	YummyLife::Paper::drawSheet(sheetCenter, maxW, sheetH);
+
+	doublePair linePos = basePos;
+	for (unsigned k=0; k<lines.size(); k++) {
+		setDrawColor( colors[k*3], colors[k*3+1], colors[k*3+2], 1 );
+		doublePair p = linePos;
+		p.x += depths[k] * 24 * ts;
+		livingLifePage->hetuwDrawScaledPencilFont(lines[k].c_str(), p, ts);
+		linePos.y -= lineH;
+	}
 }
 
 void HetuwMod::drawHungerWarning() {
