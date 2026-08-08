@@ -5748,38 +5748,44 @@ void HetuwMod::drawFoodAssistant() {
 	bool craved = currentCravingFoodID > 0 &&
 		becomesFoodID[ourLiveObject->holdingID] == currentCravingFoodID;
 
-	// same anchor as the vanilla hunger boxes, one line above them
+	float ts = guiScale * getQolTextScale();
+	char seg1[16], seg2[32], seg3[24];
+	snprintf(seg1, sizeof(seg1), "+%d", fill);
+	seg2[0] = '\0';
+	if (wasted > 0) snprintf(seg2, sizeof(seg2), " (%d WASTED)", wasted);
+	if (craved) snprintf(seg3, sizeof(seg3), " CRAVED +%d", currentCravingBonus);
+	else if (yummy) snprintf(seg3, sizeof(seg3), " YUM");
+	else snprintf(seg3, sizeof(seg3), " MEH");
+
+	float w1 = livingLifePage->hetuwMeasureScaledPencilFont(seg1, ts);
+	float w2 = seg2[0] ? livingLifePage->hetuwMeasureScaledPencilFont(seg2, ts) : 0;
+	float w3 = livingLifePage->hetuwMeasureScaledPencilFont(seg3, ts);
+	float lineH = livingLifePage->hetuwGetScaledPencilFontHeight(ts);
+
 	doublePair drawPos = lastScreenViewCenter;
 	drawPos.x -= 590;
 	drawPos.y -= 334 + panelOffsetY;
 	drawPos.y += 46;
 
-	float ts = getQolTextScale();
-	char sBuf[48];
-	snprintf(sBuf, sizeof(sBuf), "+%d", fill);
-	if (fill > 0) setDrawColor( 0.2, 1, 0.2, 1 );
-	else setDrawColor( 1, 0.4, 0.2, 1 );
-	livingLifePage->hetuwDrawScaledHandwritingFont( sBuf, drawPos, ts );
-	drawPos.x += livingLifePage->hetuwMeasureScaledHandwritingFont( sBuf, ts ) + 12*guiScale*ts;
+	doublePair cardCenter = drawPos;
+	cardCenter.x += (w1 + w2 + w3) / 2;
+	YummyLife::Paper::drawCard(cardCenter, w1 + w2 + w3, lineH);
 
-	if (wasted > 0) {
-		snprintf(sBuf, sizeof(sBuf), "(%d WASTED)", wasted);
-		setDrawColor( 1, 0.4, 0.2, 1 );
-		livingLifePage->hetuwDrawScaledHandwritingFont( sBuf, drawPos, ts );
-		drawPos.x += livingLifePage->hetuwMeasureScaledHandwritingFont( sBuf, ts ) + 12*guiScale*ts;
+	const float *c1 = fill > 0 ? YummyLife::Paper::INK_GREEN : YummyLife::Paper::INK_RED;
+	setDrawColor( c1[0], c1[1], c1[2], 1 );
+	livingLifePage->hetuwDrawScaledPencilFont(seg1, drawPos, ts);
+	drawPos.x += w1;
+	if (seg2[0]) {
+		setDrawColor( YummyLife::Paper::INK_RED[0], YummyLife::Paper::INK_RED[1], YummyLife::Paper::INK_RED[2], 1 );
+		livingLifePage->hetuwDrawScaledPencilFont(seg2, drawPos, ts);
+		drawPos.x += w2;
 	}
-
-	if (craved) {
-		snprintf(sBuf, sizeof(sBuf), "CRAVED +%d", currentCravingBonus);
-		setDrawColor( 1, 0.3, 1, 1 );
-		livingLifePage->hetuwDrawScaledHandwritingFont( sBuf, drawPos, ts );
-	} else if (yummy) {
-		setDrawColor( 0.2, 1, 0.2, 1 );
-		livingLifePage->hetuwDrawScaledHandwritingFont( "YUM", drawPos, ts );
-	} else {
-		setDrawColor( 0.6, 0.6, 0.6, 1 );
-		livingLifePage->hetuwDrawScaledHandwritingFont( "MEH", drawPos, ts );
-	}
+	const float *c3;
+	if (craved) c3 = YummyLife::Paper::INK_PURPLE;
+	else if (yummy) c3 = YummyLife::Paper::INK_GREEN;
+	else c3 = YummyLife::Paper::INK_FADED;
+	setDrawColor( c3[0], c3[1], c3[2], 1 );
+	livingLifePage->hetuwDrawScaledPencilFont(seg3, drawPos, ts);
 }
 
 // YummyLife: left-aligned colored line with background; returns next line pos
