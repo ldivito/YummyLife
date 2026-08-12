@@ -510,7 +510,6 @@ void YummyLife::cleanUp() {
     if(screenshotSound != NULL)
         freeSoundSprite(screenshotSound);
     Pings::cleanUpSounds();
-    Paper::cleanUp();
 }
 
 void YummyLife::takingScreenshot() {
@@ -537,7 +536,6 @@ int YummyLife::Pings::lastOwnCurseLevel = -1;
 double YummyLife::Pings::lastAgeSeen = -1;
 char YummyLife::Pings::milestoneMsg[64] = "";
 double YummyLife::Pings::milestoneMsgTime = 0;
-float YummyLife::Pings::milestoneColor[3] = {0.13, 0.11, 0.09};
 bool YummyLife::Pings::bEnabled = true;
 bool YummyLife::Pings::bOnNameMention = true;
 bool YummyLife::Pings::bOnBabyBorn = true;
@@ -659,10 +657,6 @@ void YummyLife::Pings::labelPing(const char* msg, bool curseSound,
     snprintf(milestoneMsg, sizeof(milestoneMsg), "%s", msg);
     milestoneMsgTime = game_getCurrentTime();
     ChatLog::addEvent(msg, r, g, b);
-    // ink-ized: the strip text is written, so darken toward ink
-    milestoneColor[0] = r * 0.55f;
-    milestoneColor[1] = g * 0.55f;
-    milestoneColor[2] = b * 0.55f;
     playChime(curseSound);
     flash(r, g, b);
 }
@@ -725,21 +719,19 @@ void YummyLife::Pings::draw() {
         }
     }
 
-    // ping label on a hint-sheet strip sliding from the top edge, vanilla
-    // crafting-hint style: 0.35s in, hold, 0.35s out, 4s total
+    // ping label centered near the top of the screen for 4s
     if (milestoneMsgTime > 0) {
-        double t = game_getCurrentTime() - milestoneMsgTime;
-        if (t > 4.0) {
+        if (game_getCurrentTime() - milestoneMsgTime > 4.0) {
             milestoneMsgTime = 0;
         } else {
-            float slide = 1;
-            if (t < 0.35) slide = t / 0.35;
-            else if (t > 3.65) slide = (4.0 - t) / 0.35;
-            float ts = HetuwMod::guiScale * 1.2f * HetuwMod::getQolTextScale();
-            float textW = HetuwMod::livingLifePage->hetuwMeasureScaledPencilFont(milestoneMsg, ts);
-            doublePair textPos = Paper::drawTopStrip(slide, textW);
-            setDrawColor( milestoneColor[0], milestoneColor[1], milestoneColor[2], slide );
-            HetuwMod::livingLifePage->hetuwDrawScaledPencilFont(milestoneMsg, textPos, ts, alignCenter);
+            HetuwFont *customFont = HetuwMod::customFont;
+            double scale = customFont->hetuwGetScaleFactor();
+            customFont->hetuwSetScaleFactor(scale * HetuwMod::guiScale * 1.4
+                    * HetuwMod::getQolTextScale());
+            doublePair drawPos = lastScreenViewCenter;
+            drawPos.y += HetuwMod::viewHeight/2 - 120*HetuwMod::guiScale;
+            HetuwMod::drawCustomTextWithBckgr(drawPos, milestoneMsg);
+            customFont->hetuwSetScaleFactor(scale);
         }
     }
 }
@@ -747,122 +739,6 @@ void YummyLife::Pings::draw() {
 void YummyLife::Pings::cleanUpSounds() {
     if (chimeSound != NULL) freeSoundSprite(chimeSound);
     if (curseSound != NULL) freeSoundSprite(curseSound);
-}
-
-
-// ---------------------------------------------------------------------------
-// YummyLife::Paper — vanilla paper-style overlay backgrounds
-// ---------------------------------------------------------------------------
-
-SpriteHandle YummyLife::Paper::notePaperSprite = NULL;
-SpriteHandle YummyLife::Paper::hintSheetSprite = NULL;
-bool YummyLife::Paper::triedLoad = false;
-
-const float YummyLife::Paper::INK[3]        = { 0.13, 0.11, 0.09 };
-const float YummyLife::Paper::INK_FADED[3]  = { 0.42, 0.38, 0.33 };
-const float YummyLife::Paper::INK_RED[3]    = { 0.55, 0.14, 0.12 };
-const float YummyLife::Paper::INK_GREEN[3]  = { 0.20, 0.42, 0.16 };
-const float YummyLife::Paper::INK_BLUE[3]   = { 0.20, 0.33, 0.55 };
-const float YummyLife::Paper::INK_ORANGE[3] = { 0.72, 0.42, 0.10 };
-const float YummyLife::Paper::INK_PURPLE[3] = { 0.48, 0.18, 0.50 };
-
-void YummyLife::Paper::init() {
-    if (triedLoad) return;
-    triedLoad = true;
-    notePaperSprite = loadSprite( "notePaper.tga", false );
-    hintSheetSprite = loadSprite( "hintSheet1.tga", false );
-}
-
-void YummyLife::Paper::cleanUp() {
-    if (notePaperSprite != NULL) { freeSprite(notePaperSprite); notePaperSprite = NULL; }
-    if (hintSheetSprite != NULL) { freeSprite(hintSheetSprite); hintSheetSprite = NULL; }
-    triedLoad = false;
-}
-
-// parchment-tinted rect with a thin ink border: the C-fallback
-void YummyLife::Paper::parchmentRect(doublePair center, float halfW, float halfH) {
-    setDrawColor( 0.93, 0.89, 0.78, 0.96 );
-    drawRect( center, halfW, halfH );
-    setDrawColor( 0.36, 0.30, 0.24, 1 );
-    float t = 2;
-    doublePair p = center;
-    p.y = center.y + halfH; drawRect( p, halfW, t );
-    p.y = center.y - halfH; drawRect( p, halfW, t );
-    p = center;
-    p.x = center.x + halfW; drawRect( p, t, halfH );
-    p.x = center.x - halfW; drawRect( p, t, halfH );
-}
-
-// torn edges make the outer ~90x60 of notePaper unusable for text
-bool YummyLife::Paper::fallsBackToParchment(float contentW, float contentH, float absClamp, float &outZoom) {
-    float zoomW = (contentW + 90) / 512.0f;
-    float zoomH = (contentH + 60) / 256.0f;
-    float maxZoom = zoomW > zoomH ? zoomW : zoomH;
-    float minZoom = zoomW < zoomH ? zoomW : zoomH;
-    if (minZoom < 0.0001f) minZoom = 0.0001f;
-    outZoom = maxZoom;
-    if (outZoom < 0.15f) outZoom = 0.15f;
-    // the sprite scales uniformly, so mismatched content (tall lists, wide
-    // one-liners) would balloon far past what's needed to fit it
-    if (maxZoom / minZoom > 2.0f) return true;
-    if (maxZoom > absClamp) return true;
-    return false;
-}
-
-void YummyLife::Paper::drawCard(doublePair center, float contentW, float contentH) {
-    init();
-    float zoom;
-    bool fallback = fallsBackToParchment( contentW, contentH, 2.0f, zoom );
-    if (notePaperSprite != NULL && !fallback) {
-        setDrawColor( 1, 1, 1, 1 );
-        drawSprite( notePaperSprite, center, zoom );
-    } else {
-        parchmentRect( center, contentW/2 + 14, contentH/2 + 10 );
-    }
-}
-
-// the rendered half-height of what drawCard would draw for this content;
-// kept next to drawCard so the two can't drift apart
-float YummyLife::Paper::cardHalfHeight(float contentW, float contentH) {
-    float zoom;
-    bool fallback = fallsBackToParchment( contentW, contentH, 2.0f, zoom );
-    if (fallback) return contentH/2 + 10;
-    return (256.0f * zoom) / 2.0f;
-}
-
-void YummyLife::Paper::drawSheet(doublePair center, float contentW, float contentH) {
-    init();
-    float zoom;
-    bool fallback = fallsBackToParchment( contentW, contentH, 4.0f, zoom );
-    if (notePaperSprite != NULL && !fallback) {
-        setDrawColor( 1, 1, 1, 1 );
-        drawSprite( notePaperSprite, center, zoom );
-    } else {
-        parchmentRect( center, contentW/2 + 20, contentH/2 + 14 );
-    }
-}
-
-doublePair YummyLife::Paper::drawTopStrip(float slide, float contentW) {
-    init();
-    float zoom = (contentW + 160) / 1024.0f;
-    if (zoom < 0.45f) zoom = 0.45f;
-    float stripH = 128 * zoom;
-    // vanilla-style: the sheet hangs from the top edge, sliding down until
-    // ~70% of it is visible
-    float visible = stripH * 0.7f * slide;
-    doublePair pos = lastScreenViewCenter;
-    pos.y += HetuwMod::viewHeight/2 + stripH/2 - visible;
-    if (hintSheetSprite != NULL) {
-        setDrawColor( 1, 1, 1, 1 );
-        drawSprite( hintSheetSprite, pos, zoom );
-    } else {
-        doublePair fpos = pos;
-        parchmentRect( fpos, contentW/2 + 40, stripH/2 );
-    }
-    doublePair textPos = pos;
-    textPos.x = lastScreenViewCenter.x;
-    textPos.y = lastScreenViewCenter.y + HetuwMod::viewHeight/2 - visible * 0.45f;
-    return textPos;
 }
 
 

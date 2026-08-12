@@ -234,7 +234,6 @@ class YummyLife {
 
             static char milestoneMsg[64];   // on-screen label for age milestones
             static double milestoneMsgTime;
-            static float milestoneColor[3];
 
             static void cursePing();
             static void agePing(const char* msg);
@@ -268,51 +267,6 @@ class YummyLife {
                 static void newLife();
                 static void draw();     // flash overlay, call from livingLifeDraw
                 static void cleanUpSounds();
-        };
-
-        // Vanilla paper-style UI kit: draws overlay backgrounds using the
-        // game's own notePaper/hintSheet art, with a procedural parchment
-        // fallback when a sprite can't stretch to the content gracefully.
-        class Paper {
-            static SpriteHandle notePaperSprite;   // 512x256
-            static SpriteHandle hintSheetSprite;   // 1024x128
-            static bool triedLoad;
-
-            static void init();  // lazy; safe to call every frame
-            static void parchmentRect(doublePair center, float halfW, float halfH);
-            // shared decision used by drawCard/drawSheet/cardHalfHeight: does
-            // this content fall back to the flat parchment rect instead of
-            // the notePaper sprite? True if the content's aspect ratio is
-            // too far from the sprite's own 512x256 shape (mismatched
-            // content would balloon far past what's needed, since the
-            // sprite scales uniformly), or if the required zoom exceeds
-            // absClamp. When false, outZoom is the zoom the sprite path
-            // should draw at (floored at 0.15 so tiny content stays legible).
-            static bool fallsBackToParchment(float contentW, float contentH, float absClamp, float &outZoom);
-
-            public:
-                static const float INK[3];
-                static const float INK_FADED[3];
-                static const float INK_RED[3];
-                static const float INK_GREEN[3];
-                static const float INK_BLUE[3];
-                static const float INK_ORANGE[3];
-                static const float INK_PURPLE[3];
-
-                // paper card centred on pos, sized to hold contentW x contentH
-                // world units of text; draw it BEFORE the text
-                static void drawCard(doublePair center, float contentW, float contentH);
-                // the rendered half-height of what drawCard(center, contentW,
-                // contentH) would draw, so callers can keep other elements
-                // (e.g. a name label) clear of the card's bottom edge
-                static float cardHalfHeight(float contentW, float contentH);
-                // large-panel variant (kin tree, chat log): bigger zoom clamp
-                static void drawSheet(doublePair center, float contentW, float contentH);
-                // hint-sheet strip sliding down from the top screen edge;
-                // slide 0 = hidden above edge, 1 = fully slid in.
-                // Returns the centre position to draw the strip's text at.
-                static doublePair drawTopStrip(float slide, float contentW);
-                static void cleanUp();
         };
 
         static void cleanUp();
