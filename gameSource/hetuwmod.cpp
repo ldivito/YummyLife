@@ -5804,9 +5804,12 @@ void HetuwMod::drawFoodAssistant() {
 	// at center.x - 590 + i*30, see LivingLifePage.cpp)
 	doublePair drawPos = lastScreenViewCenter;
 	drawPos.x = lastScreenViewCenter.x - 590 + 20*30 + 15;
-	drawPos.y = lastScreenViewCenter.y - 334 - panelOffsetY;
+	// 6 lower than the box row anchor so the text sits on the same
+	// horizontal line as the food pips
+	drawPos.y = lastScreenViewCenter.y - 340 - panelOffsetY;
 
-	if (fill > 0) setDrawColor( 0.2, 1, 0.2, 1 );
+	// dark green: bright green is illegible on the panel's paper art
+	if (fill > 0) setDrawColor( 0.1, 0.4, 0.1, 1 );
 	else setDrawColor( 1, 0.4, 0.2, 1 );
 	livingLifePage->hetuwDrawScaledHandwritingFont(seg1, drawPos, ts);
 	drawPos.x += w1;
@@ -5816,7 +5819,7 @@ void HetuwMod::drawFoodAssistant() {
 		drawPos.x += w2;
 	}
 	if (craved) setDrawColor( 1, 0.3, 1, 1 );
-	else if (yummy) setDrawColor( 0.2, 1, 0.2, 1 );
+	else if (yummy) setDrawColor( 0.1, 0.4, 0.1, 1 );
 	else setDrawColor( 0.6, 0.6, 0.6, 1 );
 	livingLifePage->hetuwDrawScaledHandwritingFont(seg3, drawPos, ts);
 }
@@ -5851,7 +5854,10 @@ void HetuwMod::drawTempReadout() {
 	char sBuf[32];
 	snprintf(sBuf, sizeof(sBuf), "%d%% %s", pct, label);
 	doublePair drawPos = lastScreenViewCenter;
-	drawPos.x += 546;
+	// centred above the panel art's handwritten TEMP. METER label
+	// (screen x +373..+471); x +480..+607 is the bar, where the
+	// sliding arrow would collide with the number
+	drawPos.x += 422;
 	drawPos.y -= viewHeight/2 - 44;
 	setDrawColor( 0, 0, 0, 1 );
 	livingLifePage->hetuwDrawScaledHandwritingFont( sBuf, drawPos, 0.72, alignCenter );
