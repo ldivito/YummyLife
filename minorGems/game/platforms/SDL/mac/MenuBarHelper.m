@@ -1,5 +1,7 @@
 #import <Cocoa/Cocoa.h>
 
+#import "SDLMain_Ext.h"
+
 /* NSMenu_setMenuBarVisible normally comes from SDLMain.m, but when
    linking against sdl12-compat's libSDLmain.a (which provides main),
    compiling all of SDLMain.m would duplicate main.  This file supplies

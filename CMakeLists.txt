@@ -5,10 +5,23 @@ project(YummyLife)
 set(CMAKE_CXX_STANDARD 14)
 
 option(TEST_BUILD "Enable test build features" OFF)
+option(PREVIEW_BUILD "Enable preview build features" OFF)
 
 if (TEST_BUILD)
     add_compile_definitions(TEST_BUILD=1)
 endif()
+
+if (PREVIEW_BUILD)
+    add_compile_definitions(PREVIEW_BUILD=1)
+endif()
+
+# Read the version out of game.cpp so the mac bundle reports the same version
+# the window title does, rather than keeping a second copy of it in here.
+file(READ "${CMAKE_SOURCE_DIR}/gameSource/game.cpp" GAME_CPP_HEAD LIMIT 512)
+string(REGEX MATCH "versionNumber *= *([0-9]+)" _ "${GAME_CPP_HEAD}")
+set(YUMMYLIFE_VERSION "${CMAKE_MATCH_1}")
+string(REGEX MATCH "yumSubVersion *= *\"([^\"]*)\"" _ "${GAME_CPP_HEAD}")
+set(YUMMYLIFE_VERSION "${YUMMYLIFE_VERSION}${CMAKE_MATCH_1}")
 
 set(MINORGEMS_COMMON_SOURCE_FILES
     minorGems/graphics/openGL/ScreenGL_SDL.cpp
@@ -195,6 +208,11 @@ if(WIN32)
     target_link_libraries(YummyLife_windows opengl32 glu32 mingw32 SDLmain SDL wsock32 winmm ssl crypto ws2_32 crypt32)
     target_link_options(YummyLife_windows PRIVATE -mwindows -static-libstdc++ -static-libgcc)
 elseif(APPLE)
+    # enable_language(OBJC) needs CMake 3.16; only the mac build requires it
+    if(CMAKE_VERSION VERSION_LESS 3.16)
+        message(FATAL_ERROR "The macOS build requires CMake >= 3.16 (for Objective-C support)")
+    endif()
+
     # __mac__ activates the existing Mac code paths in minorGems (working
     # directory handling, <OpenGL/gl.h> headers, <SDL.h> includes).
     # LINUX must stay undefined here or #ifdef LINUX / #elif __mac__
@@ -202,6 +220,11 @@ elseif(APPLE)
     add_definitions(-D__mac__ -DBSD -DGL_SILENCE_DEPRECATION -DCPPHTTPLIB_OPENSSL_SUPPORT)
 
     enable_language(OBJC)
+    # Local fork note: upstream builds this as a MACOSX_BUNDLE YummyLife.app
+    # (self-contained, for releases). The local playable setup uses a bare
+    # binary assembled into ~/ohol-yummylife by build-mac.sh, so the bundle
+    # machinery (Info.plist.in, mac_icon, mac-bundle.sh) is deliberately
+    # not used here.
     add_executable(YummyLife_mac ${CLIENT_SOURCE_FILES} ${MINORGEMS_SOURCE_FILES}
         minorGems/game/platforms/SDL/mac/MenuBarHelper.m)
     target_compile_options(YummyLife_mac PRIVATE ${CLIENT_COMPILE_OPTIONS})
@@ -216,9 +239,19 @@ elseif(APPLE)
     target_include_directories(YummyLife_mac PRIVATE ${SDL_INCLUDE_DIR} ${SDL_INCLUDE_PARENT})
     target_link_libraries(YummyLife_mac ${SDL_LIBRARY})
 
-    # openssl@3 is keg-only in Homebrew
+    # openssl@3 is keg-only in Homebrew, so it is not in the default
+    # search prefixes; ask brew where it lives (works for both the
+    # /opt/homebrew and /usr/local prefixes). An explicit
+    # -DOPENSSL_ROOT_DIR on the command line still wins.
     if(NOT DEFINED OPENSSL_ROOT_DIR)
-        set(OPENSSL_ROOT_DIR "/opt/homebrew/opt/openssl@3")
+        execute_process(COMMAND brew --prefix openssl@3
+            OUTPUT_VARIABLE BREW_OPENSSL_PREFIX
+            OUTPUT_STRIP_TRAILING_WHITESPACE
+            RESULT_VARIABLE BREW_OPENSSL_RC
+            ERROR_QUIET)
+        if(BREW_OPENSSL_RC EQUAL 0)
+            set(OPENSSL_ROOT_DIR "${BREW_OPENSSL_PREFIX}")
+        endif()
     endif()
     find_package(OpenSSL REQUIRED)
     target_link_libraries(YummyLife_mac OpenSSL::SSL OpenSSL::Crypto)

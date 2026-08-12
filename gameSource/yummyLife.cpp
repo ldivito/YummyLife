@@ -118,6 +118,330 @@ void YummyLife::gameStep() {
 }
 
 // Called every frame during living life
+// ---------------------------------------------------------------------------
+// YummyLife::ChatLog — scrollback of recent nearby speech
+// ---------------------------------------------------------------------------
+
+// visible lines in the panel; shared by draw() and scroll()
+static const int chatLogMaxLines = 16;
+// oldest entries are dropped past this so a long, chatty life cannot grow
+// the log without bound
+static const int chatLogMaxEntries = 500;
+
+std::vector<YummyLife::ChatLog::Entry> YummyLife::ChatLog::entries;
+int YummyLife::ChatLog::filterLevel = 0; // 0 = all messages
+int YummyLife::ChatLog::scrollPos = -1;
+int YummyLife::ChatLog::indexChatHovered = -1;
+doublePair YummyLife::ChatLog::lastDistanceCalcPos = {0, 0};
+
+// Checks if the given speech mentions our character's first name as a whole word
+bool YummyLife::ChatLog::mentionsUs(const char* speech) {
+    LiveObject *us = HetuwMod::ourLiveObject;
+    if (us == NULL || us->name == NULL || speech == NULL) return false;
+
+    char firstName[64];
+    snprintf(firstName, sizeof(firstName), "%s", us->name);
+    char *space = strchr(firstName, ' ');
+    if (space) *space = '\0';
+    size_t nameLen = strlen(firstName);
+    if (nameLen < 2) return false; // 1-letter names give too many false hits
+
+    const char *pos = speech;
+    while ((pos = strstr(pos, firstName)) != NULL) {
+        bool startOk = (pos == speech) || !isalpha((unsigned char)pos[-1]);
+        bool endOk = !isalpha((unsigned char)pos[nameLen]);
+        if (startOk && endOk) return true;
+        pos += 1;
+    }
+    return false;
+}
+
+void YummyLife::ChatLog::refreshDistancesForCurrentPosition() {
+    LiveObject *us = HetuwMod::ourLiveObject;
+    if (us == NULL) return;
+
+    doublePair currentPos = { (double)us->xd, (double)us->yd };
+    if (lastDistanceCalcPos.x == currentPos.x &&
+        lastDistanceCalcPos.y == currentPos.y) {
+        return;
+    }
+
+    for (Entry &e : entries) {
+        e.distanceToUs = sqrt((e.pos.x - currentPos.x) * (e.pos.x - currentPos.x) +
+                             (e.pos.y - currentPos.y) * (e.pos.y - currentPos.y));
+    }
+
+    lastDistanceCalcPos = currentPos;
+}
+
+YummyLife::ChatLog::Entry* YummyLife::ChatLog::getHoveredEntry() {
+    if (indexChatHovered < 0 || indexChatHovered >= (int)entries.size()) return nullptr;
+    return &entries[indexChatHovered];
+}
+
+void YummyLife::ChatLog::add(const char* speakerName, const char* text, bool isSelf,  time_t timestamp, const doublePair& pos) {
+    if (text == NULL || text[0] == '\0') return;
+
+    // If message starts with '+' with no space after it, mark it as a forced message
+    bool isForcedMesages = (text[0] == '+' && (text[1] == '\0' || text[1] != ' '));
+    if(isForcedMesages) return; // Skip adding forced messages to the chat log for now
+
+    Entry e;
+    e.kind = (!isSelf && mentionsUs(text)) ? Entry::MENTION : Entry::SPEECH;
+    if (isSelf) {
+        e.name = "YOU";
+    } else if (speakerName != NULL && speakerName[0] != '\0') {
+        // first name only
+        e.name = speakerName;
+        size_t space = e.name.find(' ');
+        if (space != std::string::npos) e.name = e.name.substr(0, space);
+    } else {
+        e.name = "???";
+    }
+    e.text = text;
+    e.timestamp = timestamp;
+
+    e.pos = pos; // Position of the speaker when this entry was added
+    LiveObject *us = HetuwMod::ourLiveObject;
+    if (us != NULL) {
+        e.distanceToUs = sqrt((e.pos.x - us->xd) * (e.pos.x - us->xd) +
+                             (e.pos.y - us->yd) * (e.pos.y - us->yd));
+    } else e.distanceToUs = -1; // Unknown distance
+
+    // own speech may still carry trailing map metadata at this point
+    size_t meta = e.text.find(" *map");
+    if (meta != std::string::npos) e.text = e.text.substr(0, meta);
+    if (e.text.empty()) return;
+    if (HetuwMod::bPrintChatLogToFile) {
+        HetuwMod::writeLineToLogs(isSelf ? "say_self" : "say",
+                e.name + hetuwLogSeperator + e.text);
+    }
+    if (e.text.size() > 48) e.text = e.text.substr(0, 46) + "..";
+
+    entries.push_back(e);
+    if ((int)entries.size() > chatLogMaxEntries) {
+        entries.erase(entries.begin());
+        // keep the same lines visible while scrolled back
+        if (scrollPos > 0) scrollPos--;
+    }
+}
+
+// Fork extension: age-stamped attention-ping event line. Distance 0 and our
+// own position so the distance filter never hides it.
+void YummyLife::ChatLog::addEvent(const char* text, float r, float g, float b) {
+    if (text == NULL || text[0] == '\0') return;
+
+    Entry e;
+    e.kind = Entry::EVENT;
+    e.name = "EVENT";
+    e.text = text;
+    e.age = (int)HetuwMod::ourAge;
+    e.timestamp = time(NULL);
+    LiveObject *us = HetuwMod::ourLiveObject;
+    if (us != NULL) {
+        e.pos.x = (double)us->xd;
+        e.pos.y = (double)us->yd;
+    } else {
+        e.pos.x = 0;
+        e.pos.y = 0;
+    }
+    e.distanceToUs = 0;
+    if (HetuwMod::bPrintChatLogToFile) {
+        HetuwMod::writeLineToLogs("ping",
+                std::to_string(e.age) + hetuwLogSeperator + e.text);
+    }
+    if (e.text.size() > 48) e.text = e.text.substr(0, 46) + "..";
+    e.color[0] = r;
+    e.color[1] = g;
+    e.color[2] = b;
+
+    entries.push_back(e);
+    if ((int)entries.size() > chatLogMaxEntries) {
+        entries.erase(entries.begin());
+        if (scrollPos > 0) scrollPos--;
+    }
+}
+
+void YummyLife::ChatLog::scroll(int dir) {
+    int size = (int)entries.size();
+    if (size <= chatLogMaxLines) return;    // nothing to scroll
+
+    if (dir > 0) {
+        // wheel up = back in time
+        if (scrollPos < 0) scrollPos = size - chatLogMaxLines;
+        scrollPos--;
+        if (scrollPos < 0) scrollPos = 0;
+    } else {
+        // wheel down = forward in time
+        if (scrollPos < 0) return;          // already at the bottom
+        scrollPos++;
+        if (scrollPos + chatLogMaxLines >= size) scrollPos = -1;   // re-stick
+    }
+}
+
+void YummyLife::ChatLog::resetScroll() {
+    scrollPos = -1;
+}
+
+void YummyLife::ChatLog::draw() {
+    indexChatHovered = -1; // Always reset, even if the chat log is not drawn, prevent out-of-bounds hover index
+    if (!HetuwMod::bShowChatLog) return;
+
+    refreshDistancesForCurrentPosition();
+
+    HetuwFont *customFont = HetuwMod::customFont;
+    double scale = customFont->hetuwGetScaleFactor();
+    customFont->hetuwSetScaleFactor(scale * HetuwMod::guiScale * HetuwMod::getQolTextScale());
+
+    doublePair drawPos = lastScreenViewCenter;
+    drawPos.x -= HetuwMod::viewWidth/2 - 40*HetuwMod::guiScale;
+    drawPos.y += HetuwMod::viewHeight/2 - 300*HetuwMod::guiScale;
+
+    if (entries.empty()) {
+        drawPos = HetuwMod::drawLeftTextWithBckgr(drawPos, "CHAT LOG", 1, 1, 0.4);
+        HetuwMod::drawLeftTextWithBckgr(drawPos, "(NOTHING SAID YET)", 0.7, 0.7, 0.7);
+    } else {
+        int size = (int)entries.size();
+        // clamp defensively: a stale scrollPos must never index out of range
+        int start = scrollPos;
+        if (start < 0 || start > size - chatLogMaxLines) {
+            start = size > chatLogMaxLines ? size - chatLogMaxLines : 0;
+        }
+        if (start < 0) start = 0;
+        int end = start + chatLogMaxLines;
+        if (end > size) end = size;
+
+        char header[64];
+        snprintf(header, sizeof(header), "CHAT LOG [%d-%d of %d]",
+                start + 1, end, size);
+        drawPos = HetuwMod::drawLeftTextWithBckgr(drawPos, header, 1, 1, 0.4);
+
+        char filterInfo[128];
+        snprintf(filterInfo, sizeof(filterInfo), "FILTER DIST.  %s  %s  %s  %s",
+                YummyLife::ChatLog::filterLevel == 0 ? "[ALL]" : "ALL",
+                YummyLife::ChatLog::filterLevel == 5 ? "[5]" : "5",
+                YummyLife::ChatLog::filterLevel == 10 ? "[10]" : "10",
+                YummyLife::ChatLog::filterLevel == 15 ? "[15]" : "15");
+        drawPos = HetuwMod::drawLeftTextWithBckgr(drawPos, filterInfo, 0.7, 0.7, 0.7);
+
+        char line[128];
+        int visibleCount = 0;
+
+        int mouseX = 0;
+        int mouseY = 0;
+        HetuwMod::getMouseXY(mouseX, mouseY);
+
+        for (int i = start; i < size && visibleCount < chatLogMaxLines; i++) {
+            const Entry &e = entries[i];
+
+            // Filter by distance
+            if (YummyLife::ChatLog::filterLevel > 0 &&
+                e.distanceToUs > YummyLife::ChatLog::filterLevel) {
+                continue;
+            }
+
+            // Filter by search word
+            if(HetuwMod::searchWordList.size() > 0) {
+                bool isMatch = false;
+                for (const auto& word : HetuwMod::searchWordList) {
+                    // Lowercase for case-insensitive comparison
+                    // TODO: Optimize by caching lowercase conversions if needed?
+                    std::string strWord = word;
+                    std::string strName = e.name;
+                    std::string strText = e.text;
+                    std::transform(strName.begin(), strName.end(), strName.begin(), ::tolower);
+                    std::transform(strWord.begin(), strWord.end(), strWord.begin(), ::tolower);
+                    std::transform(strText.begin(), strText.end(), strText.begin(), ::tolower);
+
+                    if (strWord.empty() || strName.empty() || strText.empty()) continue;
+
+                    // Word ends with ':' match against name only
+
+                    bool onlyCheckAgainstName = false;
+                    if (strWord.back() == ':') {
+                        onlyCheckAgainstName = true;
+                        strWord = strWord.substr(0, strWord.size() - 1); // Remove ':' for further processing
+                    }
+
+                    bool matchesName = strName.find(strWord) != std::string::npos;
+                    bool matchesText = strText.find(strWord) != std::string::npos;
+
+                    // Check if the word matches either the name or the text (depending on onlyCheckAgainstName)
+                    if(matchesName || ( !onlyCheckAgainstName && matchesText)) {
+                        isMatch = true;
+                        break;
+                    }
+                }
+                if (!isMatch) continue;
+            }
+
+            doublePair linePos = drawPos;
+            float lineHeight = customFont->getFontHeight() * 1.1f;
+            float lineGap = lineHeight * 0.06f; // Add gap between lines
+
+            float lineWidth = 450.0f * HetuwMod::guiScale; // Hardcoded line width for chat log - I don't want to deal with dynamic width
+
+            bool thisLineHovered = false;
+
+            if (mouseY < linePos.y + lineHeight/2 - lineGap && mouseY > linePos.y - lineHeight/2 + lineGap &&
+                mouseX >= linePos.x && mouseX <= linePos.x + lineWidth) {
+                thisLineHovered = true;
+                indexChatHovered = i;
+            }
+
+            char distanceStr[32];
+            time_t secondsAgo = HetuwMod::curStepSecondsSince1970 - e.timestamp;
+            if (secondsAgo >= 0) {
+                if (secondsAgo < 60) snprintf(distanceStr, sizeof(distanceStr), "(< 1m) ");
+                else snprintf(distanceStr, sizeof(distanceStr), "(%ldm) ", secondsAgo / 60);
+            } else snprintf(distanceStr, sizeof(distanceStr), "(?t) ");
+
+            float r, g, b; r = g = b = 1.0f; // default color (white)
+
+            if(e.kind == Entry::EVENT) {
+                // fork extension: attention-ping event line, age-stamped
+                r = e.color[0];
+                g = e.color[1];
+                b = e.color[2];
+                snprintf(line, sizeof(line), "! %s%d %s",
+                        distanceStr, e.age, e.text.c_str());
+            } else if(e.kind == Entry::MENTION) {
+                r = 1.0f;
+                g = 0.9f;
+                b = 0.2f;
+                snprintf(line, sizeof(line), "> %s %s: %s",
+                        distanceStr, e.name.c_str(), e.text.c_str());
+            } else {
+                if(e.name == "YOU") {
+                    r = 0.4f;
+                    g = 0.9f;
+                    b = 1.0f;
+                }
+                snprintf(line, sizeof(line), "  %s %s: %s",
+                        distanceStr, e.name.c_str(), e.text.c_str());
+            }
+
+            if(thisLineHovered) {
+                r = 0.9f * r;
+                g = 0.5f * g;
+                b = 0.5f * b;
+            }
+
+            drawPos = HetuwMod::drawLeftTextWithBckgr(drawPos, line, r, g, b);
+
+            visibleCount++;
+        }
+    }
+    customFont->hetuwSetScaleFactor(scale);
+}
+
+void YummyLife::ChatLog::newLife() {
+    entries.clear();
+    scrollPos = -1;
+    lastDistanceCalcPos = {0, 0};
+}
+
+
 void YummyLife::livingLifeStep(){
     AFK::step();
     stepActiveRequest();
@@ -196,216 +520,6 @@ void YummyLife::takingScreenshot() {
     playSoundSprite(screenshotSound, 0.1 * getSoundEffectsLoudness());
 }
 
-
-// ---------------------------------------------------------------------------
-// YummyLife::ChatLog — scrollback of recent nearby speech
-// ---------------------------------------------------------------------------
-
-// visible lines in the panel; shared by draw() and scroll()
-static const int chatLogMaxLines = 16;
-
-std::vector<YummyLife::ChatLog::Entry> YummyLife::ChatLog::entries;
-bool YummyLife::ChatLog::bShow = false;
-bool YummyLife::ChatLog::bLogToFile = true;
-bool YummyLife::ChatLog::lastAddAppended = false;
-int YummyLife::ChatLog::scrollPos = -1;
-
-void YummyLife::ChatLog::add(const char* speakerName, const char* text, bool isSelf) {
-    lastAddAppended = false;
-    if (text == NULL || text[0] == '\0') return;
-
-    Entry e;
-    e.kind = Entry::SPEECH;
-    if (isSelf) {
-        e.name = "YOU";
-    } else if (speakerName != NULL && speakerName[0] != '\0') {
-        // first name only
-        e.name = speakerName;
-        size_t space = e.name.find(' ');
-        if (space != std::string::npos) e.name = e.name.substr(0, space);
-    } else {
-        e.name = "???";
-    }
-    e.text = text;
-    // own speech may still carry trailing map metadata at this point
-    size_t meta = e.text.find(" *map");
-    if (meta != std::string::npos) e.text = e.text.substr(0, meta);
-    if (e.text.empty()) return;
-    if (bLogToFile) {
-        HetuwMod::writeLineToLogs(isSelf ? "say_self" : "say",
-                e.name + hetuwLogSeperator + e.text);
-    }
-    if (e.text.size() > 48) e.text = e.text.substr(0, 46) + "..";
-
-    entries.push_back(e);
-    lastAddAppended = true;
-}
-
-void YummyLife::ChatLog::addEvent(const char* text, float r, float g, float b) {
-    if (text == NULL || text[0] == '\0') return;
-
-    Entry e;
-    e.kind = Entry::EVENT;
-    e.text = text;
-    e.age = (int)HetuwMod::ourAge;
-    if (bLogToFile) {
-        HetuwMod::writeLineToLogs("ping",
-                std::to_string(e.age) + hetuwLogSeperator + e.text);
-    }
-    if (e.text.size() > 48) e.text = e.text.substr(0, 46) + "..";
-    e.color[0] = r;
-    e.color[1] = g;
-    e.color[2] = b;
-
-    entries.push_back(e);
-    // an event is never a mention target
-    lastAddAppended = false;
-}
-
-void YummyLife::ChatLog::markLastAsMention() {
-    if (!lastAddAppended || entries.empty()) return;
-    entries.back().kind = Entry::MENTION;
-    if (bLogToFile) {
-        HetuwMod::writeLineToLogs("ping",
-                std::to_string((int)HetuwMod::ourAge) + hetuwLogSeperator +
-                "MENTIONED BY " + entries.back().name);
-    }
-}
-
-void YummyLife::ChatLog::scroll(int dir) {
-    int size = (int)entries.size();
-    if (size <= chatLogMaxLines) return;    // nothing to scroll
-
-    if (dir > 0) {
-        // wheel up = back in time
-        if (scrollPos < 0) scrollPos = size - chatLogMaxLines;
-        scrollPos--;
-        if (scrollPos < 0) scrollPos = 0;
-    } else {
-        // wheel down = forward in time
-        if (scrollPos < 0) return;          // already at the bottom
-        scrollPos++;
-        if (scrollPos + chatLogMaxLines >= size) scrollPos = -1;   // re-stick
-    }
-}
-
-void YummyLife::ChatLog::resetScroll() {
-    scrollPos = -1;
-}
-
-void YummyLife::ChatLog::draw() {
-    if (!bShow) return;
-
-    doublePair drawPos = lastScreenViewCenter;
-    drawPos.x -= HetuwMod::viewWidth/2 - 40*HetuwMod::guiScale;
-    drawPos.y += HetuwMod::viewHeight/2 - 300*HetuwMod::guiScale;
-
-    enum LineFont { PENCIL, HANDWRITING };
-
-    // measure pass: collect lines/colors/fonts so the sheet can be sized
-    // before drawing, mirroring HetuwMod::drawKinTree's structure
-    std::vector<std::string> lines;
-    std::vector<float> colors; // triplets, colors[k*3 .. k*3+2]
-    std::vector<LineFont> fonts;
-
-    char line[128];
-
-    if (entries.empty()) {
-        lines.push_back("CHAT LOG");
-        colors.push_back(Paper::INK[0]);
-        colors.push_back(Paper::INK[1]);
-        colors.push_back(Paper::INK[2]);
-        fonts.push_back(PENCIL);
-
-        lines.push_back("(NOTHING SAID YET)");
-        colors.push_back(Paper::INK_FADED[0]);
-        colors.push_back(Paper::INK_FADED[1]);
-        colors.push_back(Paper::INK_FADED[2]);
-        fonts.push_back(PENCIL);
-    } else {
-        int size = (int)entries.size();
-        // clamp defensively: a stale scrollPos must never index out of range
-        int start = scrollPos;
-        if (start < 0 || start > size - chatLogMaxLines) {
-            start = size > chatLogMaxLines ? size - chatLogMaxLines : 0;
-        }
-        if (start < 0) start = 0;
-        int end = start + chatLogMaxLines;
-        if (end > size) end = size;
-
-        char header[64];
-        snprintf(header, sizeof(header), "CHAT LOG [%d-%d of %d]",
-                start + 1, end, size);
-        lines.push_back(header);
-        colors.push_back(Paper::INK[0]);
-        colors.push_back(Paper::INK[1]);
-        colors.push_back(Paper::INK[2]);
-        fonts.push_back(PENCIL);
-
-        for (int i=start; i<end; i++) {
-            const Entry &e = entries[i];
-            if (e.kind == Entry::EVENT) {
-                snprintf(line, sizeof(line), "! %d %s", e.age, e.text.c_str());
-                lines.push_back(line);
-                colors.push_back(e.color[0] * 0.55f);
-                colors.push_back(e.color[1] * 0.55f);
-                colors.push_back(e.color[2] * 0.55f);
-                fonts.push_back(PENCIL);
-            } else if (e.kind == Entry::MENTION) {
-                snprintf(line, sizeof(line), "> %s: %s",
-                        e.name.c_str(), e.text.c_str());
-                lines.push_back(line);
-                colors.push_back(Paper::INK_ORANGE[0]);
-                colors.push_back(Paper::INK_ORANGE[1]);
-                colors.push_back(Paper::INK_ORANGE[2]);
-                fonts.push_back(HANDWRITING);
-            } else {
-                snprintf(line, sizeof(line), "  %s: %s",
-                        e.name.c_str(), e.text.c_str());
-                lines.push_back(line);
-                bool self = e.name == "YOU";
-                const float *c = self ? Paper::INK_BLUE : Paper::INK;
-                colors.push_back(c[0]);
-                colors.push_back(c[1]);
-                colors.push_back(c[2]);
-                fonts.push_back(HANDWRITING);
-            }
-        }
-    }
-
-    float ts = HetuwMod::guiScale * HetuwMod::getQolTextScale();
-    float lineH = HetuwMod::livingLifePage->hetuwGetScaledPencilFontHeight(ts) * 1.15f;
-    float maxW = 0;
-    for (unsigned k=0; k<lines.size(); k++) {
-        float w = fonts[k] == PENCIL ?
-                HetuwMod::livingLifePage->hetuwMeasureScaledPencilFont(lines[k].c_str(), ts) :
-                HetuwMod::livingLifePage->hetuwMeasureScaledHandwritingFont(lines[k].c_str(), ts);
-        if (w > maxW) maxW = w;
-    }
-    float sheetH = lines.size() * lineH;
-
-    doublePair sheetCenter = drawPos;
-    sheetCenter.x += maxW/2;
-    sheetCenter.y -= sheetH/2 - lineH/2;
-    Paper::drawSheet(sheetCenter, maxW, sheetH);
-
-    doublePair linePos = drawPos;
-    for (unsigned k=0; k<lines.size(); k++) {
-        setDrawColor(colors[k*3], colors[k*3+1], colors[k*3+2], 1);
-        if (fonts[k] == PENCIL) {
-            HetuwMod::livingLifePage->hetuwDrawScaledPencilFont(lines[k].c_str(), linePos, ts);
-        } else {
-            HetuwMod::livingLifePage->hetuwDrawScaledHandwritingFont(lines[k].c_str(), linePos, ts);
-        }
-        linePos.y -= lineH;
-    }
-}
-
-void YummyLife::ChatLog::newLife() {
-    entries.clear();
-    lastAddAppended = false;
-    scrollPos = -1;
-}
 
 
 // ---------------------------------------------------------------------------
@@ -512,9 +626,7 @@ void YummyLife::Pings::onPlayerSays(int speakerID, const char* speech, int curse
     }
 
     if (!bOnNameMention) return;
-    // logged before the cooldown: repeat mentions inside the 5s window are
-    // separate events worth seeing, even though we only chime once
-    ChatLog::markLastAsMention();
+    // the chat log detects and highlights mentions itself (ChatLog::add)
     double now = game_getCurrentTime();
     if (now - lastNamePingTime < namePingCooldown) return;
     lastNamePingTime = now;

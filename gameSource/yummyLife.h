@@ -140,29 +140,40 @@ class YummyLife {
                 static bool complete(const char* email, const char* hashedChallenge); // Completes the login process with the challenge response
         };
 
-        // Chat scrollback: history of recent nearby speech and attention-ping
-        // events, toggled with a key
+        // Chat scrollback: history of recent nearby speech, toggled with a
+        // key. Lines that mention our first name are highlighted.
+        // Local fork extension: attention-ping EVENT entries (addEvent).
         class ChatLog {
-            struct Entry {
-                enum Kind { SPEECH, MENTION, EVENT };
-                Kind kind;
-                std::string name;   // unused for EVENT
-                std::string text;
-                int age;            // EVENT only
-                float color[3];     // EVENT only
-            };
+            public:
+                struct Entry {
+                    enum Kind { SPEECH, MENTION, EVENT };
+                    Kind kind;
+                    std::string name;
+                    std::string text;
+                    doublePair pos; // Position associated with this entry
+                    float distanceToUs; // Distance from our character to this entry
+                    time_t timestamp; // When this entry was added
+                    int age;            // EVENT only: our age when it happened
+                    float color[3];     // EVENT only
+                };
+            private:
+
             static std::vector<Entry> entries;
-            static bool lastAddAppended;
             static int scrollPos;   // -1 = stuck to bottom; >= 0 = index of top visible line
+            static doublePair lastDistanceCalcPos;
+            // whole-word match of our first name in (all-caps) speech
+            static bool mentionsUs(const char* speech);
+            static void refreshDistancesForCurrentPosition();
 
             public:
-                static bool bShow;
-                static bool bLogToFile;
-                static void add(const char* speakerName, const char* text, bool isSelf);
-                // age-stamped ping event line
+                static int filterLevel; // inf, 5, 10, 15
+                static int indexChatHovered; // index of the currently hovered chat entry, -1 if none
+
+                static void add(const char* speakerName, const char* text, bool isSelf,  time_t timestamp, const doublePair& pos);
+                // age-stamped ping event line (fork extension); never
+                // distance-filtered
                 static void addEvent(const char* text, float r, float g, float b);
-                // promote the entry add() just appended to a mention
-                static void markLastAsMention();
+                static Entry* getHoveredEntry();
                 // wheel scrolling while the panel is open; dir +1 = up (back
                 // in time), -1 = down
                 static void scroll(int dir);

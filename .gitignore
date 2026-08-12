@@ -54,6 +54,8 @@ CPP-HTTPLib
 openssl-3.0.15
 nlohmann
 
-# Local (mac fork):
+# macOS:
 .DS_Store
+
+# Local (mac fork):
 .claude/

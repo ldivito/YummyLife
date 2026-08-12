@@ -179,6 +179,8 @@ bool HetuwMod::bRequestGraveInfoFromPhex;
 int HetuwMod::iShowObjectTimers = 2; // 0=none, 1=always, 2=hover
 bool HetuwMod::bEnableSharedAccountFeatures;
 bool HetuwMod::bBBSpeechMushEnabled;
+bool HetuwMod::bShowChatLog;
+bool HetuwMod::bPrintChatLogToFile;
 
 int HetuwMod::iDrawNames;
 bool HetuwMod::bDrawSelectedPlayerInfo = false;
@@ -463,6 +465,8 @@ void HetuwMod::init() {
 	bRequestGraveInfoFromPhex = true;
 	bEnableSharedAccountFeatures = true;
 	bBBSpeechMushEnabled = true;
+	bShowChatLog = false;
+	bPrintChatLogToFile = false;
 
 	iDrawNames = 1;
 	bDrawCords = true;
@@ -1021,7 +1025,7 @@ void HetuwMod::initSettings() {
 	yumConfig::registerSetting("afk_auto_reply", YummyLife::Pings::bAfkAutoReply, {postComment: " // while /AFK, auto-answer players who say your name"});
 	yumConfig::registerScaledSetting("qol_text_scale", qolTextScale, 10, {postComment: " // text size of the newer YummyLife overlays (family tree, chat log, hover tags...), 10 = full size, default 7"});
 	yumConfig::registerSetting("show_baby_feed_timers", bDrawBabyFeedTimers, {postComment: " // show seconds-since-last-fed over babies so you can time pickups"});
-	yumConfig::registerSetting("log_chat", YummyLife::ChatLog::bLogToFile, {postComment: " // write speech and pings to " hetuwLogFileName});
+	yumConfig::registerSetting("log_chat", HetuwMod::bPrintChatLogToFile, {postComment: " // write speech and pings to " hetuwLogFileName});
 	yumConfig::registerSetting("enable_action_queue", YummyLife::ActionQueue::bEnabled, {postComment: " // queue mouse actions instead of dropping ones sent while another is in flight"});
 	yumConfig::registerSetting("action_queue_max_items", YummyLife::ActionQueue::maxItems, {postComment: " // most actions held at once; 0 or less = unlimited"});
 	yumConfig::registerSetting("action_queue_max_age", YummyLife::ActionQueue::maxAge, {postComment: " // seconds before a queued action goes stale; 0 or less disables the queue"});
@@ -1624,7 +1628,8 @@ void HetuwMod::stepHttpRequests() {
 void HetuwMod::onScroll(int dir) {
 	if (Phex::onScroll(dir)) return;
 
-	if (YummyLife::ChatLog::bShow) {
+	// ChatLog is open, and not holding shift
+	if (HetuwMod::bShowChatLog && !isShiftKeyDown()) {
 		YummyLife::ChatLog::scroll(dir);
 		return;
 	}
@@ -2359,6 +2364,7 @@ void HetuwMod::livingLifeDraw() {
 	if (bDrawDeathMessages) drawDeathMessages();
 	if (bDrawHomeCords) drawHomeCords();
 	if (bDrawHostileTiles) drawHostileTiles();
+	if (true) drawHighlightedChatEntries(); // YummyLife: ChatLog: the function handles early exits itself
 	if (searchWordList.size() > 0) drawSearchTiles();
 	if (bDrawSelectedPlayerInfo && iDrawNames > 0 && !bHidePlayers) drawHighlightedPlayer();
 	if (iDrawNames > 0 && bRenderGraveLeaderboards) livingLifePage->hetuwDrawGraveProfiles();
@@ -2605,6 +2611,15 @@ void HetuwMod::drawHostileTiles() {
 			}
 		}
 	}
+}
+
+// YummyLife: ChatLog: Draw location of highlighted chat entries on the map
+void HetuwMod::drawHighlightedChatEntries() {
+	YummyLife::ChatLog::Entry* hoveredEntry = YummyLife::ChatLog::getHoveredEntry();
+	if (!hoveredEntry) return;
+	doublePair entryPos = hoveredEntry->pos; // Position of the hovered chat entry
+	setDrawColor( 1, 1, 0, 0.65 ); // Yellow color for highlighted chat entry
+	drawTileRect( (int)entryPos.x, (int)entryPos.y );
 }
 
 bool HetuwMod::charArrContainsCharArr(const char* arr1, const char* arr2) {
@@ -3809,17 +3824,28 @@ bool HetuwMod::livingLifeKeyDown(unsigned char inASCII) {
 		if (iDrawNames >= 4) iDrawNames = 0;
 		return true;
 	}
-	if (!commandKey && isCharKey(inASCII, charKey_ShowChatLog)) {
-		YummyLife::ChatLog::bShow = !YummyLife::ChatLog::bShow;
-		if (YummyLife::ChatLog::bShow) YummyLife::ChatLog::resetScroll();
-		return true;
-	}
 	if (!commandKey && isCharKey(inASCII, charKey_ClearActionQueue)) {
 		YummyLife::ActionQueue::clear();
 		return true;
 	}
 	if (!commandKey && isCharKey(inASCII, charKey_ShowKinTree)) {
 		bDrawKinTree = !bDrawKinTree;
+		return true;
+	}
+	if (!commandKey && isCharKey(inASCII, charKey_ShowChatLog)) {
+		// Message levels go; off -> all -> 5 -> 10 -> 15
+		if(!HetuwMod::bShowChatLog) HetuwMod::bShowChatLog = true;
+		else {
+			// Increase the filter level by 5 each time the chat log is already shown, turn off when it exceeds 15
+
+			YummyLife::ChatLog::filterLevel += shiftKey? -5 : 5;
+
+			if (YummyLife::ChatLog::filterLevel < 0 || YummyLife::ChatLog::filterLevel > 15) {
+				YummyLife::ChatLog::filterLevel = 0;
+				HetuwMod::bShowChatLog = false;
+			}
+		}
+		if (HetuwMod::bShowChatLog) YummyLife::ChatLog::resetScroll();
 		return true;
 	}
 	if (!commandKey && !shiftKey && isCharKey(inASCII, charKey_ShowCords)) {
@@ -5471,6 +5497,20 @@ string HetuwMod::getArcTimeStr() {
 	}
 }
 
+doublePair HetuwMod::drawLeftTextWithBckgr(doublePair pos, const char* text, float r, float g, float b) {
+	float textWidth = customFont->measureString(text);
+	float lineHeight = customFont->getFontHeight() * 1.1;
+	float spaceWidth = customFont->hetuwGetSpaceWidth();
+	doublePair recPos = pos;
+	recPos.x += textWidth/2;
+	setDrawColor( 0, 0, 0, 0.75 );
+	drawRect( recPos, (textWidth/2) + spaceWidth*2, lineHeight/2 );
+	setDrawColor( r, g, b, 1 );
+	customFont->drawString( text, pos, alignLeft );
+	pos.y -= lineHeight;
+	return pos;
+}
+
 void HetuwMod::setHelpColorNormal() {
 	setDrawColor( 1.0f, 1.0f, 1.0f, 1 );
 }
@@ -5550,7 +5590,7 @@ void HetuwMod::drawHelp() {
 	livingLifePage->hetuwDrawScaledHandwritingFont( str, drawPos, guiScale );
 	drawPos.y -= lineHeight;
 
-	if (YummyLife::ChatLog::bShow) setHelpColorSpecial();
+	if (HetuwMod::bShowChatLog) setHelpColorSpecial();
 	else setHelpColorNormal();
 	snprintf(str, sizeof(str), "%c TOGGLE CHAT LOG", toupper(charKey_ShowChatLog));
 	livingLifePage->hetuwDrawScaledHandwritingFont( str, drawPos, guiScale );
