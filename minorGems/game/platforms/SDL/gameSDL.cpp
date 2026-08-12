@@ -1724,6 +1724,7 @@ int mainFunction( int inNumArgs, char **inArgs ) {
             return 1;
             }
     #endif
+        
 
     #ifdef __mac__
         // sdl12-compat's OpenGL-scaling FBO can become permanently
